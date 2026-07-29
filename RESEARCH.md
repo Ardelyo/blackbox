@@ -218,16 +218,79 @@ This document records the research, comparison, and final selection of libraries
   - Zero licensing risk (original work, CC0-equivalent)
   - Exact scale (60m fuselage, 56m wingspan — A320/B737 scale)
   - PBR materials with proper base colors and emissive nav lights
-  - Small file size (61 KB)
+  - Small file size (~150 KB)
   - No external CDN/model-fetch dependencies
 - The model is built procedurally with trimesh primitives (cylinders, cones, torus, prisms) and exported as GLB with PBR materials
-- 18 geometries, 3,556 vertices, 6,856 faces total
-- Features: white fuselage with 96-segment smoothing, blue vertical fin, red tail stripe (visible from all angles), blue cheatline along fuselage sides, dark gray engines with intake lips and exhaust nozzles, dark cockpit windows, 22 passenger windows per side, red/green/white nav lights with emissive materials, light gray belly
+- 27 geometries, ~4,200 vertices, ~8,000 faces total
+- Features: white fuselage with 96-segment smoothing, blue vertical fin, red tail stripe (visible from all angles), blue cheatline along fuselage sides, dark gray engines with intake lips and exhaust nozzles, dark cockpit windows, 22 passenger windows per side, red/green/white nav lights with emissive materials, light gray belly, **landing gear (nose gear + 2 main gear with wheels)**
+- The model is built so the **wheel bottom is at model Y=0** and the CG is at model Y≈7. This means when the scene places the aircraft at scene Y = altitude_m + 7, the wheels touch the ground when altitude=0 — no floating.
 - Loaded via @react-three/drei's `useGLTF` hook with `preload` for instant availability
 - Runtime: nav light emissive intensity boosted to 8.0, extra bright sphere meshes added at nav light positions with additive halo glow for visibility at distance
+
+### Orientation Convention (critical for alignment)
+
+The model follows the standard aerospace body-frame convention:
+- **Nose points -Z** (forward)
+- **Right wing points +X**
+- **Up is +Y**
+
+When placed in an ENU (East-North-Up) scene where North = -Z, East = +X, Up = +Y, the correct Three.js Euler rotation (YXZ order) is:
+
+```
+rotation.x = -pitch  (negative because +X rotation tilts nose DOWN)
+rotation.y = -heading (negative because +Y rotation takes North→West, but heading increases North→East)
+rotation.z = -roll   (negative because +Z rotation lifts right wing, but +roll drops right wing)
+```
+
+This is the **aerospace 3-2-1 (yaw-pitch-roll) convention** applied intrinsically. The previous code had a `+180°` flip on the yaw (`yaw + Math.PI`) which caused the nose to point SOUTH when heading=0 — the alignment bug that has now been fixed.
 
 ### Trade-offs acknowledged
 - Still reads as "low-poly" compared to photogrammetry-scanned models — acceptable for replay visualization where aircraft is typically < 200m from camera
 - No animated control surfaces (ailerons, elevators, rudder, flaps, spoilers) — could be added as separate rigged meshes in a future iteration
-- No landing gear animation — gear position is shown via the cockpit instrument readout instead
+- Landing gear is static (always down) — for a future iteration, gear could retract based on the `gear` data field
+
+---
+
+## 11. Attitude Physics & Alignment
+
+### ✅ Decision: **Track-heading derivation + coordinated-turn roll + pitch-from-VS + quaternion slerp smoothing**
+
+**Problem solved:**
+The original code had three alignment issues:
+1. **180° heading flip** — the `attitudeEuler` function added `Math.PI` to the yaw, causing the nose to point opposite to the recorded heading
+2. **Drift** — the recorded heading often differs from the actual track (direction of motion) due to wind crabbing, so the aircraft appeared to slide sideways along its path
+3. **No physics-based fallback** — when pitch/roll were missing from FDR data, the aircraft flew level regardless of climb rate or turn rate
+
+**Solution (`src/lib/simulation/attitude.ts`):**
+
+1. **Track heading derivation** (`trackHeading`): When `useTrackHeading: true` (default), the heading is computed from the great-circle bearing between position samples ±3 seconds around the current time. This guarantees the aircraft nose always points along its trajectory — no drift, even with wind.
+
+2. **Coordinated-turn roll** (`coordinatedTurnRoll`): When roll is not recorded in the data, it's computed from physics:
+   ```
+   φ = atan(V * ω / g)
+   ```
+   where V = true airspeed (m/s), ω = heading rate (rad/s), g = 9.81 m/s². This produces a realistic bank angle during turns — right turns bank right, left turns bank left, level flight stays level.
+
+3. **Pitch from vertical speed** (`pitchFromVS`): When pitch is not recorded, it's derived from the flight path angle:
+   ```
+   pitch ≈ asin(VS_fpm / (TAS_kt * 101.27))
+   ```
+   Clamped to the transport aircraft envelope [-15°, +20°]. Climbs pitch up, descents pitch down, level flight stays level.
+
+4. **Quaternion slerp smoothing** (`smoothAttitude`): The resolved attitude is converted to a quaternion and slerped toward at 15% per frame. This eliminates jitter on coarse FDR data and produces smooth attitude transitions, even when the underlying data steps by 1 second.
+
+### Camera rig improvements
+
+- The chase camera now uses the **smoothed heading** (not the raw heading) for positioning, so the camera doesn't whip around on every frame
+- The forward vector is computed correctly: `forward = (sin(heading), 0, -cos(heading))` — at heading=0 this is (0, 0, -1) = North, at heading=90 this is (1, 0, 0) = East ✓
+- The camera looks at a point 30m ahead and 8m below the aircraft, so terrain/runway is visible below
+
+### Verification
+
+Browser-tested across all flight phases:
+- ✅ Ground/taxi: aircraft nose points down the runway, flight path line extends forward
+- ✅ Takeoff/climb: nose pitches up, aligns with trajectory
+- ✅ Cruise: level flight, minor bank during heading changes
+- ✅ Descent: nose pitches down, aligns with descent path
+- ✅ No drift in any phase — aircraft always tracks its path line
 
