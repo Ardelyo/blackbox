@@ -12,7 +12,7 @@ import { TransportControls } from "@/components/simulation/timeline/TransportCon
 import { TopDownMap } from "./scene3d/TopDownMap";
 import { HUDOverlay } from "./scene3d/HUDOverlay";
 import { Button } from "@/components/ui/button";
-import { Eye, Map as MapIcon, Box, Settings, ChevronLeft, ChevronRight, Gauge, LineChart, MessageSquare, Camera } from "lucide-react";
+import { Eye, Map as MapIcon, Box, Settings, ChevronLeft, ChevronRight, Gauge, LineChart, MessageSquare, Camera, Mountain, Sun, Sparkles } from "lucide-react";
 
 // Dynamically import the Three.js scene so it only loads client-side
 const FlightScene = dynamic(
@@ -51,6 +51,12 @@ export function SimulationView() {
   const toggleCockpit = usePlaybackStore((s) => s.toggleCockpit);
   const showCharts = usePlaybackStore((s) => s.showCharts);
   const toggleCharts = usePlaybackStore((s) => s.toggleCharts);
+  const useRealTerrain = usePlaybackStore((s) => s.useRealTerrain);
+  const setUseRealTerrain = usePlaybackStore((s) => s.setUseRealTerrain);
+  const showEngineTrail = usePlaybackStore((s) => s.showEngineTrail);
+  const setShowEngineTrail = usePlaybackStore((s) => s.setShowEngineTrail);
+  const timeOfDay = usePlaybackStore((s) => s.timeOfDay);
+  const setTimeOfDay = usePlaybackStore((s) => s.setTimeOfDay);
 
   const [showConfig, setShowConfig] = useState(false);
 
@@ -220,8 +226,9 @@ export function SimulationView() {
               />
             </div>
 
-            {/* Camera mode buttons (only for 3D view) */}
+            {/* Camera mode buttons + visualization controls (only for 3D view) */}
             {centerTab === "3d" && (
+              <>
               <div
                 style={{
                   position: "absolute",
@@ -242,13 +249,132 @@ export function SimulationView() {
                 <CamBtn active={cameraMode === "orbit"} onClick={() => setCameraMode("orbit")} label="Orbit" icon={<Box size={12} />} />
                 <CamBtn active={cameraMode === "tower"} onClick={() => setCameraMode("tower")} label="Tower" icon={<MapIcon size={12} />} />
               </div>
+
+              {/* Visualization controls (right side) */}
+              <div
+                style={{
+                  position: "absolute",
+                  top: 50,
+                  right: 12,
+                  zIndex: 10,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  background: "rgba(0,0,0,0.75)",
+                  borderRadius: 4,
+                  padding: 8,
+                  border: "1px solid #1f2937",
+                  fontFamily: "monospace",
+                  fontSize: 10,
+                  color: "#9ca3af",
+                  minWidth: 160,
+                  backdropFilter: "blur(4px)",
+                }}
+              >
+                <div style={{ color: "#fbbf24", fontWeight: "bold", fontSize: 10, marginBottom: 2 }}>
+                  Visualization
+                </div>
+
+                {/* Real terrain toggle */}
+                <button
+                  onClick={() => setUseRealTerrain(!useRealTerrain)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "4px 6px",
+                    background: useRealTerrain ? "rgba(52, 211, 153, 0.15)" : "transparent",
+                    color: useRealTerrain ? "#34d399" : "#9ca3af",
+                    border: `1px solid ${useRealTerrain ? "#34d399" : "#374151"}`,
+                    borderRadius: 3,
+                    cursor: "pointer",
+                    fontFamily: "monospace",
+                    fontSize: 10,
+                    textAlign: "left",
+                    width: "100%",
+                  }}
+                >
+                  <Mountain size={12} />
+                  Real Terrain
+                  <span style={{ marginLeft: "auto", fontSize: 9 }}>
+                    {useRealTerrain ? "ON" : "OFF"}
+                  </span>
+                </button>
+
+                {/* Engine trail toggle */}
+                <button
+                  onClick={() => setShowEngineTrail(!showEngineTrail)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "4px 6px",
+                    background: showEngineTrail ? "rgba(251, 191, 36, 0.15)" : "transparent",
+                    color: showEngineTrail ? "#fbbf24" : "#9ca3af",
+                    border: `1px solid ${showEngineTrail ? "#fbbf24" : "#374151"}`,
+                    borderRadius: 3,
+                    cursor: "pointer",
+                    fontFamily: "monospace",
+                    fontSize: 10,
+                    textAlign: "left",
+                    width: "100%",
+                  }}
+                >
+                  <Sparkles size={12} />
+                  Engine Trail
+                  <span style={{ marginLeft: "auto", fontSize: 9 }}>
+                    {showEngineTrail ? "ON" : "OFF"}
+                  </span>
+                </button>
+
+                {/* Time of day slider */}
+                <div style={{ marginTop: 4 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
+                    <Sun size={12} style={{ color: "#fbbf24" }} />
+                    <span style={{ color: "#9ca3af" }}>Time of day</span>
+                    <span style={{ marginLeft: "auto", color: "#fbbf24", fontWeight: "bold" }}>
+                      {String(Math.floor(timeOfDay)).padStart(2, "0")}:{String(Math.floor((timeOfDay % 1) * 60)).padStart(2, "0")}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={24}
+                    step={0.25}
+                    value={timeOfDay}
+                    onChange={(e) => setTimeOfDay(parseFloat(e.target.value))}
+                    style={{
+                      width: "100%",
+                      height: 4,
+                      appearance: "none",
+                      background: "#1f2937",
+                      borderRadius: 2,
+                      outline: "none",
+                      cursor: "pointer",
+                    }}
+                  />
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 8, color: "#6b7280", marginTop: 2 }}>
+                    <span>00:00</span>
+                    <span>06:00</span>
+                    <span>12:00</span>
+                    <span>18:00</span>
+                    <span>24:00</span>
+                  </div>
+                </div>
+              </div>
+              </>
             )}
 
             {/* Tab content */}
             {centerTab === "3d" && (
               <>
                 <Suspense fallback={<div style={{ padding: 16, color: "#fbbf24" }}>Loading 3D engine...</div>}>
-                  <FlightScene samples={data.samples} frame={frame} />
+                  <FlightScene
+                    samples={data.samples}
+                    frame={frame}
+                    useRealTerrain={useRealTerrain}
+                    timeOfDay={timeOfDay}
+                  />
                 </Suspense>
                 <HUDOverlay />
                 <CaptionOverlay />

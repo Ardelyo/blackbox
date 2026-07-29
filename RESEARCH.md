@@ -168,7 +168,8 @@ This document records the research, comparison, and final selection of libraries
 |---|---|---|
 | Framework | Next.js 16 + TypeScript | Required by fullstack-dev skill |
 | 3D Engine | Three.js + @react-three/fiber + @react-three/drei | Lightweight, offline, full control |
-| Aircraft Model | Procedural Three.js primitives | Zero licensing risk, full control |
+| Aircraft Model | Custom GLTF (Python/trimesh-built) | CC0 original work, PBR materials, 60m wingspan airliner with engines/windows/lights |
+| Real-World Terrain | Open-Meteo Elevation API | Free, no API key, 100 points/request, real DEM data for production reconstruction |
 | CSV Parser | PapaParse | Industry standard, robust |
 | XLSX Parser | SheetJS (xlsx) | Only mature option |
 | Charts | Custom Canvas | Aesthetic match, performance |
@@ -176,3 +177,57 @@ This document records the research, comparison, and final selection of libraries
 | State | Zustand | Lightweight, single-source-of-truth clock |
 | Styling | Tailwind CSS 4 + shadcn/ui | Already scaffolded |
 | Backend | None | 100% client-side per brief |
+
+---
+
+## 9. Real-World Terrain (Optional Toggle)
+
+### ✅ Decision: **Open-Meteo Elevation API + Three.js displaced plane**
+
+**Rationale:**
+- CesiumJS + Resium were considered but rejected as the default because:
+  - Requires Cesium Ion access token (not free for commercial use beyond a quota)
+  - Adds ~3 MB to bundle
+  - Heavy SSR setup complexity with Next.js
+  - Overkill for the typical flight-replay use case (1-3 hour flights, ≤1000 km)
+- Instead, we use the **Open-Meteo Elevation API** (https://api.open-meteo.com/v1/elevation):
+  - Free, no API key, no quota for reasonable use
+  - Returns elevation in meters for any lat/lon point
+  - We sample a 24×24 grid (576 points) within the flight's lat/lon bbox
+  - Split into 6 chunks of 100 points each (API limit per request)
+  - Sequential fetches with exponential backoff on 429 rate-limit
+- The terrain mesh is a Three.js PlaneGeometry with each vertex displaced to its real elevation, color-shaded by absolute elevation (sandy coast → green lowland → brown hills → white snow caps)
+- Vertical exaggeration factor of 3.0× makes terrain features visually prominent
+- The toggle is in the Visualization panel on the right side of the 3D view
+
+### Trade-offs acknowledged
+- No satellite imagery (just color-shaded elevation) — for true production accident reconstruction with satellite textures, swap the material for a Cesium World Imagery texture (requires Cesium Ion token)
+- 24×24 grid resolution is coarse — mountain ridges may appear smoothed
+- API rate limits may require retries on first load
+
+---
+
+## 10. Aircraft Model — Custom GLTF
+
+### ✅ Decision: **Custom-built GLTF binary model using Python + trimesh**
+
+**Rationale:**
+- Sketchfab CC0/CC-BY models have licensing verification challenges in automated pipelines
+- NASA 3D Resources have limited airliner selection
+- A custom-built model gives us:
+  - Zero licensing risk (original work, CC0-equivalent)
+  - Exact scale (60m fuselage, 56m wingspan — A320/B737 scale)
+  - PBR materials with proper base colors and emissive nav lights
+  - Small file size (61 KB)
+  - No external CDN/model-fetch dependencies
+- The model is built procedurally with trimesh primitives (cylinders, cones, torus, prisms) and exported as GLB with PBR materials
+- 18 geometries, 3,556 vertices, 6,856 faces total
+- Features: white fuselage with 96-segment smoothing, blue vertical fin, red tail stripe (visible from all angles), blue cheatline along fuselage sides, dark gray engines with intake lips and exhaust nozzles, dark cockpit windows, 22 passenger windows per side, red/green/white nav lights with emissive materials, light gray belly
+- Loaded via @react-three/drei's `useGLTF` hook with `preload` for instant availability
+- Runtime: nav light emissive intensity boosted to 8.0, extra bright sphere meshes added at nav light positions with additive halo glow for visibility at distance
+
+### Trade-offs acknowledged
+- Still reads as "low-poly" compared to photogrammetry-scanned models — acceptable for replay visualization where aircraft is typically < 200m from camera
+- No animated control surfaces (ailerons, elevators, rudder, flaps, spoilers) — could be added as separate rigged meshes in a future iteration
+- No landing gear animation — gear position is shown via the cockpit instrument readout instead
+

@@ -9,12 +9,17 @@ Upload FDR/QAR flight data and an optional CVR/ATC transcript to generate a sync
 ## ✨ Features
 
 - **3D georeferenced flight path** — aircraft flies the exact recorded lat/lon/alt trajectory with correct pitch/roll/heading at every instant.
+- **Custom GLTF aircraft model** — 60m-wingspan commercial airliner (A320/B737 scale) built with Python/trimesh, PBR materials, white fuselage with blue tail fin and red stripe, dark gray engines, 22 passenger windows per side, red/green/white nav lights with emissive glow halos.
+- **Real-world terrain toggle** — optional toggle fetches real DEM elevation data from the Open-Meteo Elevation API and renders a color-shaded terrain mesh (sandy coast → green lowland → brown hills → white snow caps). For production accident reconstruction.
+- **Atmospheric sky with sun** — gradient sky shader (bright blue day → purple/orange golden hour → red sunset → starry night) with multi-layer sun glow, procedural clouds, and time-of-day slider (0:00–24:00).
+- **Detailed synthetic airport** — runway with threshold markings, centerline dashes, edge lights, approach lighting system (ALS), PAPI lights, taxiway, terminal building with warm-glow windows, jet bridge, control tower with cab windows and red antenna, hangar with curved roof.
 - **Glass-cockpit PFD** — attitude indicator (ADI), airspeed tape, altitude tape with VS trend arrow, heading compass, dual N1 arc gauges, flap/gear/radio-altitude config readout.
 - **Synchronized strip charts** — altitude, radio alt, airspeed, vertical speed, N1, pitch, roll — each with phase bands, current-value cursor, and click-to-seek.
 - **CVR/ATC transcript overlay** — supports `.srt`, `.vtt`, `.csv`, and `.txt` (with inline `[HH:MM:SS]` timestamps). Floating caption overlay on the 3D view + scrollable transcript panel with click-to-seek.
 - **Top-down minimap** — phase-colored flight path with live aircraft marker and click-to-seek.
 - **Transport controls** — play/pause, 0.25×–16× speed, scrubber with phase bands and event markers, prev/next event jumps, step ±1s, loop toggle, UTC + elapsed time display.
-- **4 camera modes** — chase, cockpit (first-person), orbit (auto-rotating), tower (fixed ground observer).
+- **4 camera modes** — chase (adaptive distance based on altitude), cockpit (first-person), orbit (200m radius auto-rotation around aircraft), tower (fixed ground observer).
+- **Visualization controls** — toggle Real Terrain on/off, toggle Engine Trail, time-of-day slider for sun position.
 - **Automatic flight-phase detection** — Taxi, Takeoff, Initial Climb, Climb, Cruise, Descent, Approach, Landing.
 - **Automatic event detection** — gear up/down, flap changes, liftoff/touchdown, GPWS-style warnings, radio-altitude callouts (100/50/40/30/20/10), high-bank/pitch excursions, Top of Climb.
 - **HUD overlay** — UTC time, countdown to next event, altitude AGL, roll/pitch readouts, lat/lon.
