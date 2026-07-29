@@ -1,0 +1,78 @@
+"use client";
+
+import { create } from "zustand";
+import type { CameraMode, CenterTab } from "@/lib/types";
+
+interface PlaybackState {
+  /** Current simulation time in seconds (relative to flight start). */
+  currentTime: number;
+  isPlaying: boolean;
+  /** Playback speed multiplier (0.25x to 16x). */
+  playbackSpeed: number;
+  loop: boolean;
+  /** Internally tracked last wall-clock time (ms) for delta computation. */
+  _lastWallMs: number;
+  cameraMode: CameraMode;
+  centerTab: CenterTab;
+  showTranscriptPanel: boolean;
+  showCockpit: boolean;
+  showCharts: boolean;
+  selectedEventId: string | null;
+  setCurrentTime: (t: number) => void;
+  advance: (deltaWallMs: number) => void;
+  play: () => void;
+  pause: () => void;
+  togglePlay: () => void;
+  setPlaybackSpeed: (s: number) => void;
+  setLoop: (b: boolean) => void;
+  setCameraMode: (m: CameraMode) => void;
+  setCenterTab: (t: CenterTab) => void;
+  toggleTranscriptPanel: () => void;
+  toggleCockpit: () => void;
+  toggleCharts: () => void;
+  setSelectedEventId: (id: string | null) => void;
+  reset: () => void;
+}
+
+export const usePlaybackStore = create<PlaybackState>((set, get) => ({
+  currentTime: 0,
+  isPlaying: false,
+  playbackSpeed: 1,
+  loop: false,
+  _lastWallMs: 0,
+  cameraMode: "chase",
+  centerTab: "3d",
+  showTranscriptPanel: true,
+  showCockpit: true,
+  showCharts: true,
+  selectedEventId: null,
+  setCurrentTime: (t) => set({ currentTime: t, _lastWallMs: performance.now() }),
+  advance: (deltaWallMs) => {
+    const s = get();
+    if (!s.isPlaying) return;
+    const dt = (deltaWallMs / 1000) * s.playbackSpeed;
+    let next = s.currentTime + dt;
+    // Loop / clamp is enforced in the hook that has access to duration
+    set({ currentTime: next, _lastWallMs: performance.now() });
+  },
+  play: () => set({ isPlaying: true, _lastWallMs: performance.now() }),
+  pause: () => set({ isPlaying: false }),
+  togglePlay: () =>
+    set((s) => ({ isPlaying: !s.isPlaying, _lastWallMs: performance.now() })),
+  setPlaybackSpeed: (s) => set({ playbackSpeed: s }),
+  setLoop: (b) => set({ loop: b }),
+  setCameraMode: (m) => set({ cameraMode: m }),
+  setCenterTab: (t) => set({ centerTab: t }),
+  toggleTranscriptPanel: () =>
+    set((s) => ({ showTranscriptPanel: !s.showTranscriptPanel })),
+  toggleCockpit: () => set((s) => ({ showCockpit: !s.showCockpit })),
+  toggleCharts: () => set((s) => ({ showCharts: !s.showCharts })),
+  setSelectedEventId: (id) => set({ selectedEventId: id }),
+  reset: () =>
+    set({
+      currentTime: 0,
+      isPlaying: false,
+      selectedEventId: null,
+      _lastWallMs: 0,
+    }),
+}));

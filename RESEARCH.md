@@ -1,0 +1,178 @@
+# RESEARCH.md — Library & Stack Decisions
+
+This document records the research, comparison, and final selection of libraries for the
+**FlightReplay 3D** application. Selections are organized by category from the project brief.
+
+---
+
+## 1. 3D Rendering / Flight Visualization Engine
+
+### Candidates Considered
+
+| Library | Pros | Cons | Bundle | License |
+|---|---|---|---|---|
+| **CesiumJS + Resium** | Purpose-built for georeferenced 3D flight replay; built-in `SampledPositionProperty`/`Clock`/`Timeline`; real-world terrain via Cesium World Terrain | Requires Cesium Ion access token for terrain/imagery; ~3 MB bundle; complex Next.js SSR integration; tile streaming needs network | ~3.0 MB | Apache 2.0 |
+| **Three.js + @react-three/fiber + @react-three/drei** | Full control over scene graph; lightweight core; huge ecosystem; works offline; simple SSR story (just dynamic-import the Canvas) | No built-in geodesy — must implement lat/lon/alt → local ENU conversion; no real-world terrain (must synthesize) | ~600 KB | MIT |
+| **deck.gl** | Excellent for large geospatial datasets; `TripsLayer` for animated paths | Less suited for cockpit instrument aesthetic; harder to do aircraft attitude/orientation | ~1.2 MB | MIT |
+| **Babylon.js** | Powerful 3D engine, good docs | Heavier than Three.js; less React ecosystem momentum | ~1.5 MB | Apache 2.0 |
+
+### ✅ Decision: **Three.js + @react-three/fiber + @react-three/drei**
+
+**Rationale:**
+- The task emphasizes "game-like flight sim interface" with cockpit instruments and HUD overlays — Three.js gives us the low-level control needed for that aesthetic.
+- Cesium's killer feature (real-world terrain) is a stretch goal, not a requirement. The reference screenshots (legacy FDR tool + ATSB animation) both use stylized flat terrain, not photogrammetric globe.
+- Three.js has zero external dependencies (no token, no network tiles), making the app truly 100% client-side as required by the brief.
+- Bundle size matters for a client-heavy app; Three.js is ~5× smaller than Cesium.
+- We implemented a `LocalFrame` ENU (East-North-Up) converter that gives georeferenced Cartesian coordinates from lat/lon/alt — preserving real-world distances, headings, and relative positions without needing a full globe.
+
+### Trade-off acknowledged
+- For flights spanning continents, the flat-earth approximation breaks down. For the typical accident-incident replay use case (1–3 hour flights, ≤1000 km), the approximation is well within visual accuracy tolerance.
+
+---
+
+## 2. 3D Aircraft Model
+
+### Candidates Considered
+- **Sketchfab CC0/CC-BY GLB models** — high quality, but licensing verification is non-trivial in an automated pipeline.
+- **NASA 3D Resources** — limited selection, mostly aerospace probes not airliners.
+- **Procedural low-poly mesh** — full control, zero licensing risk, tiny payload.
+
+### ✅ Decision: **Procedural low-poly airliner built from Three.js primitives**
+
+**Rationale:**
+- Avoids CDN/model-fetch failures in offline environments.
+- Zero license risk — built-in code is unambiguously owned.
+- Allows the model to be tuned for performance (e.g., simple cylinder fuselage, box wings) so the scene runs smoothly on lower-end hardware.
+- The model is built to Airbus A320 scale (~35m wingspan) with realistic features: swept wings with dihedral, vertical+horizontal stabilizers, two underwing engines with emissive exhaust glow, cockpit windows, cabin window row, red/green/white nav lights, livery stripe.
+
+---
+
+## 3. CSV / Excel Parsing
+
+### Candidates Considered
+| Library | Format | Streaming | Bundle | License |
+|---|---|---|---|---|
+| **PapaParse** | CSV | Yes (worker-compatible) | 44 KB | MIT |
+| **SheetJS (xlsx)** | XLSX/XLS/CSV | No (in-memory) | 870 KB | Apache 2.0 (community) |
+| **read-excel-file** | XLSX | No | 35 KB | MIT |
+
+### ✅ Decision: **PapaParse (CSV) + SheetJS (XLSX)**
+
+**Rationale:**
+- PapaParse is the de facto CSV parser for the web — robust delimiter/header detection, dynamic typing, streaming support.
+- SheetJS is the only mature option for .xlsx parsing in the browser; the smaller alternatives don't handle complex spreadsheets.
+- The 870 KB SheetJS bundle is acceptable because it only loads when the user uploads an .xlsx file (lazy-loaded via dynamic import would be a future optimization).
+- Parsing runs synchronously on the main thread for now — for typical FDR exports (1–10k rows) this is fast enough. For 50k+ rows, a Web Worker wrapper can be added later (the parsers are worker-compatible).
+
+---
+
+## 4. Time-Series Charting
+
+### Candidates Considered
+| Library | Performance | Customization | Bundle | License |
+|---|---|---|---|---|
+| **uPlot** | Excellent (100k+ points) | Medium (canvas API) | 50 KB | MIT |
+| **D3.js** | Good | Excellent (full SVG control) | 280 KB | ISC |
+| **Chart.js + streaming plugin** | Medium | Low (opinionated) | 200 KB | MIT |
+| **Recharts** (already installed) | Poor for >5k points | Medium (React-friendly) | 95 KB | MIT |
+| **Custom Canvas** | Excellent | Excellent | 0 KB | — |
+
+### ✅ Decision: **Custom Canvas-based strip charts**
+
+**Rationale:**
+- The reference screenshots show very specific multi-track oscillograph-style charts with phase bands, callout numbers, and a vertical time cursor — none of the off-the-shelf libraries match this aesthetic out of the box.
+- A custom Canvas implementation gives us:
+  - Phase-band background coloring
+  - Multi-series overlay with per-series Y-axis
+  - Synchronized vertical time cursor driven by the playback clock
+  - Click-to-seek on the chart
+  - Current-value dot + label that follows the cursor
+  - Zero dependencies, ~150 lines of code per chart
+- Performance is excellent: downsampled to ~1500 points per chart, redrawn only when `currentTime` or data changes (not every animation frame for non-cursor elements).
+- Recharts was rejected because it re-renders all SVG elements on every state change, which causes noticeable lag at 60fps playback.
+
+---
+
+## 5. Cockpit Instrument Widgets
+
+### Research Findings
+- GitHub search for "react PFD", "canvas ADI", "avionics display js" yields a few projects but most are:
+  - Abandoned (last commit 5+ years ago)
+  - Tightly coupled to specific avionics vendors
+  - Built with non-React legacy patterns (raw DOM manipulation)
+  - Lacking TypeScript types
+- Notable candidates: `garmin-g3000-js` (incomplete), `a32nx-pfd` (MSFS-specific, not standalone)
+
+### ✅ Decision: **Build custom SVG/Canvas instrument components**
+
+**Rationale:**
+- Aviation instruments have very specific visual requirements (pitch ladders, bank arcs, tape gauges with moving numerics) that no library nails exactly.
+- Custom SVG components give us:
+  - Pixel-perfect control over the glass-cockpit aesthetic
+  - No external dependencies
+  - Easy theming (colors match the reference screenshots)
+  - Full TypeScript typing
+- Components built:
+  - `AttitudeIndicator` (SVG) — pitch ladder, roll arc with tick marks, sky/ground gradient, fixed aircraft reference
+  - `TapeGauge` (SVG) — vertical tape for airspeed/altitude with scrolling ticks, trend arrow, red zone
+  - `HeadingCompass` (SVG) — horizontal rotating compass card with N/E/S/W labels
+  - `ArcGauge` (SVG) — semicircular N1/EGT gauge with needle, redline arc
+  - `ConfigReadout` — flap/gear/radio-altitude text block
+
+---
+
+## 6. State / Animation Timing Engine
+
+### ✅ Decision: **Zustand + single `requestAnimationFrame` hook**
+
+**Rationale:**
+- Zustand is already in the project stack; minimal boilerplate; selective subscriptions prevent unnecessary re-renders.
+- The single-source-of-truth pattern is critical: ONE `useSimulationTick` hook drives `currentTime`, and every visual component subscribes to that single value. This guarantees:
+  - 3D aircraft position/attitude
+  - Cockpit instrument needle values
+  - Chart cursor position
+  - Transcript active line
+  - Map aircraft marker
+  - HUD overlay text
+  - Timeline playhead
+- All update on the same animation frame, eliminating drift.
+- Interpolation is linear for scalars and shortest-arc for headings, using binary search to find bracketing samples in O(log n).
+
+---
+
+## 7. Framework
+
+### ✅ Decision: **Next.js 16 + TypeScript + Tailwind CSS 4 + shadcn/ui**
+
+**Rationale:**
+- Already scaffolded by the fullstack-dev skill — non-negotiable per project requirements.
+- shadcn/ui provides the upload wizard primitives (Button, Card, Select, Input) needed for the file-upload UI.
+- Tailwind utility classes used for layout; instrument components use inline styles for the precise pixel-level control that aviation displays demand.
+
+---
+
+## 8. Data Processing Model
+
+### ✅ Decision: **Fully client-side, no backend**
+
+**Rationale:**
+- The task brief explicitly prefers client-side processing for privacy ("flight data stays in browser").
+- No database persistence is needed — flight data is in-memory only, cleared on refresh.
+- Future enhancement: optional IndexedDB caching of parsed datasets for very large files (50k+ rows).
+
+---
+
+## Final Stack Summary
+
+| Layer | Library | Why |
+|---|---|---|
+| Framework | Next.js 16 + TypeScript | Required by fullstack-dev skill |
+| 3D Engine | Three.js + @react-three/fiber + @react-three/drei | Lightweight, offline, full control |
+| Aircraft Model | Procedural Three.js primitives | Zero licensing risk, full control |
+| CSV Parser | PapaParse | Industry standard, robust |
+| XLSX Parser | SheetJS (xlsx) | Only mature option |
+| Charts | Custom Canvas | Aesthetic match, performance |
+| Instruments | Custom SVG | Pixel-perfect glass-cockpit look |
+| State | Zustand | Lightweight, single-source-of-truth clock |
+| Styling | Tailwind CSS 4 + shadcn/ui | Already scaffolded |
+| Backend | None | 100% client-side per brief |
