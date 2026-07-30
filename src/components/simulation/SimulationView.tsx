@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, Suspense } from "react";
+import { useMemo, useState, useRef, Suspense } from "react";
 import dynamic from "next/dynamic";
 import { useFlightDataStore } from "@/store/flightDataStore";
 import { usePlaybackStore } from "@/store/playbackStore";
@@ -12,7 +12,23 @@ import { TransportControls } from "@/components/simulation/timeline/TransportCon
 import { TopDownMap } from "./scene3d/TopDownMap";
 import { HUDOverlay } from "./scene3d/HUDOverlay";
 import { Button } from "@/components/ui/button";
-import { Eye, Map as MapIcon, Box, Settings, ChevronLeft, ChevronRight, Gauge, LineChart, MessageSquare, Camera, Mountain, Sun, Sparkles } from "lucide-react";
+import {
+  Eye,
+  Map as MapIcon,
+  Box,
+  Settings,
+  Gauge,
+  LineChart,
+  MessageSquare,
+  Camera,
+  Mountain,
+  Sun,
+  Sparkles,
+  Film,
+  Move,
+  Maximize,
+  Minimize,
+} from "lucide-react";
 
 // Dynamically import the Three.js scene so it only loads client-side
 const FlightScene = dynamic(
@@ -58,7 +74,17 @@ export function SimulationView() {
   const timeOfDay = usePlaybackStore((s) => s.timeOfDay);
   const setTimeOfDay = usePlaybackStore((s) => s.setTimeOfDay);
 
-  const [showConfig, setShowConfig] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const toggleFullscreen = () => {
+    if (!containerRef.current) return;
+    if (!document.fullscreenElement) {
+      containerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(console.warn);
+    } else {
+      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(console.warn);
+    }
+  };
 
   // Build local frame once per flight
   const frame = useMemo(() => {
@@ -189,7 +215,7 @@ export function SimulationView() {
           }}
         >
           {/* 3D view / Map / Config tab container */}
-          <div style={{ flex: 1, position: "relative", overflow: "hidden" }}>
+          <div ref={containerRef} style={{ flex: 1, position: "relative", overflow: "hidden", background: "#020617" }}>
             {/* Tab buttons */}
             <div
               style={{
@@ -246,7 +272,9 @@ export function SimulationView() {
               >
                 <CamBtn active={cameraMode === "chase"} onClick={() => setCameraMode("chase")} label="Chase" icon={<Camera size={12} />} />
                 <CamBtn active={cameraMode === "cockpit"} onClick={() => setCameraMode("cockpit")} label="Cockpit" icon={<Eye size={12} />} />
-                <CamBtn active={cameraMode === "orbit"} onClick={() => setCameraMode("orbit")} label="Orbit" icon={<Box size={12} />} />
+                <CamBtn active={cameraMode === "cinematic"} onClick={() => setCameraMode("cinematic")} label="Cinematic" icon={<Film size={12} />} />
+                <CamBtn active={cameraMode === "orbit"} onClick={() => setCameraMode("orbit")} label="Orbit (Drag)" icon={<Box size={12} />} />
+                <CamBtn active={cameraMode === "free"} onClick={() => setCameraMode("free")} label="Free Drag" icon={<Move size={12} />} />
                 <CamBtn active={cameraMode === "tower"} onClick={() => setCameraMode("tower")} label="Tower" icon={<MapIcon size={12} />} />
               </div>
 
@@ -274,6 +302,29 @@ export function SimulationView() {
                 <div style={{ color: "#fbbf24", fontWeight: "bold", fontSize: 10, marginBottom: 2 }}>
                   Visualization
                 </div>
+
+                {/* Fullscreen toggle */}
+                <button
+                  onClick={toggleFullscreen}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "4px 6px",
+                    background: isFullscreen ? "rgba(251, 191, 36, 0.2)" : "transparent",
+                    color: isFullscreen ? "#fbbf24" : "#9ca3af",
+                    border: `1px solid ${isFullscreen ? "#fbbf24" : "#374151"}`,
+                    borderRadius: 3,
+                    cursor: "pointer",
+                    fontFamily: "monospace",
+                    fontSize: 10,
+                    textAlign: "left",
+                    width: "100%",
+                  }}
+                >
+                  {isFullscreen ? <Minimize size={12} /> : <Maximize size={12} />}
+                  {isFullscreen ? "Exit Fullscreen" : "Fullscreen 3D"}
+                </button>
 
                 {/* Real terrain toggle */}
                 <button

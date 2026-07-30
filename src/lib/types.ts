@@ -126,7 +126,7 @@ export interface FlightData {
 }
 
 /** Camera mode for the 3D view. */
-export type CameraMode = "chase" | "cockpit" | "orbit" | "tower";
+export type CameraMode = "chase" | "cockpit" | "orbit" | "tower" | "cinematic" | "free";
 
 /** Tab keys for the center panel. */
 export type CenterTab = "3d" | "map" | "config";

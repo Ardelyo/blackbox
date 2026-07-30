@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useEffect, Suspense } from "react";
+import { useMemo, useRef, Suspense } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { FlightSample } from "@/lib/types";
 import { LocalFrame } from "@/lib/simulation/geodesy";
@@ -23,52 +24,19 @@ interface SceneProps {
   frame: LocalFrame;
 }
 
-/**
- * Compute the forward direction vector (unit) for a given heading in the ENU scene.
- *
- * Heading 0 = North = -Z, 90 = East = +X, 180 = South = +Z, 270 = West = -X.
- * The forward vector is:
- *   forward = (sin(heading), 0, -cos(heading))
- *
- * (Because positive heading rotates clockwise from above, and in our ENU scene
- * North is -Z, East is +X. At heading=0: (0, 0, -1) = North. At heading=90:
- * (1, 0, 0) = East. ✓)
- */
 function headingForwardVec(headingDeg: number): THREE.Vector3 {
   const h = THREE.MathUtils.degToRad(headingDeg);
   return new THREE.Vector3(Math.sin(h), 0, -Math.cos(h));
 }
 
-/** Slerp a heading value (degrees, [0,360)) toward a target, shortest arc. */
 function slerpHeading(current: number, target: number, factor: number): number {
   return slerpAngle(current, target, factor);
 }
 
-/**
- * The aircraft model's lowest point (wheel bottom) is at model Y=0, and the
- * CG is at model Y≈7. When the scene places the group at scene Y = `safeY`,
- * the wheels touch the ground when `safeY` = 0.
- *
- * `altitude` from FDR is the aircraft's MSL altitude in feet, converted to
- * meters by LocalFrame. When alt=0 (on ground), the CG should be at scene
- * Y = MODEL_CG_HEIGHT (so wheels are at scene Y=0). When airborne, the CG
- * should be at scene Y = alt_m + MODEL_CG_HEIGHT.
- *
- * However, for visual simplicity we treat `safeY` as the WHEEL-ALTITUDE
- * (AGL of the wheels), so when alt=0 the wheels are on the ground. This
- * makes the aircraft sit correctly on the runway during taxi/takeoff/landing.
- */
-const MODEL_CG_HEIGHT = 7.0; // model Y of the CG (wheels at Y=0, CG at Y≈7)
+const MODEL_CG_HEIGHT = 7.0;
 
-/** Animated aircraft driven by playback currentTime.
- *
- * Uses `resolveAttitude` with `useTrackHeading: true` so the aircraft's nose
- * always points along its trajectory (no drift). Attitude is smoothed via
- * quaternion slerp to avoid jitter on coarse FDR data.
- */
 function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: LocalFrame }) {
   const groupRef = useRef<THREE.Group>(null);
-  // Smoothed attitude quaternion — persists across frames for slerp smoothing
   const smoothedQuatRef = useRef<THREE.Quaternion>(new THREE.Quaternion());
   const smoothedHeadingRef = useRef<number>(0);
   const initRef = useRef<boolean>(false);
@@ -77,15 +45,11 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
   const showEngineTrail = usePlaybackStore((s) => s.showEngineTrail);
   const { camera } = useThree();
 
-  // Build the flight path geometry once.
-  // The path is drawn at the aircraft's CG altitude (model Y=7 above wheels),
-  // so the line passes through the aircraft body, not under it.
   const pathPoints = useMemo(() => {
     return samples
       .filter((s) => !isNaN(s.lat) && !isNaN(s.lon))
       .map((s) => {
         const [x, y, z] = frame.toLocal(s.lat, s.lon, s.alt);
-        // Path is at CG height: scene Y = altitude_m + MODEL_CG_HEIGHT
         return new THREE.Vector3(x, Math.max(y, 0) + MODEL_CG_HEIGHT, z);
       });
   }, [samples, frame]);
@@ -95,13 +59,11 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
     return new THREE.BufferGeometry().setFromPoints(pathPoints);
   }, [pathPoints]);
 
-  // Past progress line (bright yellow)
   const progressGeometry = useMemo(() => {
     if (pathPoints.length < 2) return null;
     const sample = interpolateSample(samples, currentTime);
     if (!sample || isNaN(sample.lat) || isNaN(sample.lon)) return null;
     const [x, y, z] = frame.toLocal(sample.lat, sample.lon, sample.alt);
-    // Match the CG-height offset used in pathPoints
     const currentV = new THREE.Vector3(x, Math.max(y, 0) + MODEL_CG_HEIGHT, z);
     let closestIdx = 0;
     let closestDist = Infinity;
@@ -118,7 +80,6 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
     return new THREE.BufferGeometry().setFromPoints(pastPoints);
   }, [pathPoints, samples, currentTime, frame]);
 
-  // Future path (faint)
   const futureGeometry = useMemo(() => {
     if (pathPoints.length < 2) return null;
     const sample = interpolateSample(samples, currentTime);
@@ -139,7 +100,6 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
     return new THREE.BufferGeometry().setFromPoints(futurePoints);
   }, [pathPoints, samples, currentTime, frame]);
 
-  // Update aircraft position/attitude each frame
   useFrame(() => {
     if (!groupRef.current) return;
     const sample = interpolateSample(samples, currentTime);
@@ -150,25 +110,15 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
       !isNaN(sample.lon) ? sample.lon : frame.originLon,
       !isNaN(sample.alt) ? sample.alt : 0,
     );
-    // `y` is the altitude in meters (MSL, relative to origin airport).
-    // When y=0 (on ground), we want the WHEELS at scene Y=0, so the CG (model Y=7)
-    // is at scene Y=7. When airborne, CG is at scene Y = y + MODEL_CG_HEIGHT.
-    // Use radio altitude if available for more precise ground contact.
+
     let wheelAltitudeM = y;
     if (!isNaN(sample.radioAlt) && sample.radioAlt < 100) {
-      // Use radio altitude (AGL) when close to ground — it's more accurate.
-      // radioAlt is in feet; convert to meters.
       wheelAltitudeM = sample.radioAlt * 0.3048;
     }
     const safeY = Math.max(wheelAltitudeM, 0) + MODEL_CG_HEIGHT;
 
     groupRef.current.position.set(x, safeY, z);
 
-    // === ATTITUDE ===
-    // Resolve the best attitude (heading/pitch/roll) at this time.
-    // useTrackHeading: true ensures the aircraft nose always points along its
-    // trajectory (eliminates drift). Coordinated-turn roll + pitch-from-VS
-    // physics are applied when not recorded in the data.
     const att = resolveAttitude(samples, currentTime, {
       useTrackHeading: true,
       smoothWindow: 3.0,
@@ -176,43 +126,34 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
       computePitch: true,
     });
 
-    // Smooth the heading for camera rig (avoid jitter on coarse data)
     if (!initRef.current) {
       smoothedHeadingRef.current = att.heading;
       smoothedQuatRef.current.copy(attitudeToQuaternion(att));
       initRef.current = true;
     } else {
-      // Slerp the heading (shortest arc)
       smoothedHeadingRef.current = slerpHeading(smoothedHeadingRef.current, att.heading, 0.15);
-      // Slerp the attitude quaternion for smooth visual transitions
       const targetQuat = attitudeToQuaternion(att);
       smoothedQuatRef.current = smoothAttitude(smoothedQuatRef.current, targetQuat, 0.15);
     }
     groupRef.current.quaternion.copy(smoothedQuatRef.current);
 
-    // === CAMERA RIG ===
-    // Use the SMOOTHED heading for camera positioning so the camera doesn't
-    // whip around on every frame.
+    // === CAMERA RIG & CINEMATIC ANGLES ===
     const camHeading = smoothedHeadingRef.current;
     const acPos = new THREE.Vector3(x, safeY, z);
+
     if (cameraMode === "chase") {
-      // Closer camera when on ground (so runway/airport is visible),
-      // wider camera when at altitude (so we can see the aircraft against terrain)
       const altitudeFactor = Math.min(safeY / 1000, 1);
-      const offsetDist = 70 + altitudeFactor * 60; // 70m on ground, 130m at altitude
+      const offsetDist = 70 + altitudeFactor * 60;
       const offsetHeight = 25 + altitudeFactor * 25;
       const fwd = headingForwardVec(camHeading);
       const camPos = acPos.clone()
         .sub(fwd.clone().multiplyScalar(offsetDist))
         .add(new THREE.Vector3(0, offsetHeight, 0));
-      // Use a higher lerp factor (0.15) so camera keeps up at high playback speeds
       camera.position.lerp(camPos, 0.15);
-      // Look at point ahead of and slightly below aircraft
       const lookAt = acPos.clone().add(fwd.clone().multiplyScalar(30)).add(new THREE.Vector3(0, -8, 0));
       camera.lookAt(lookAt);
     } else if (cameraMode === "cockpit") {
       const fwd = headingForwardVec(camHeading);
-      // Position camera just behind nose, looking forward
       const camPos = acPos.clone().add(fwd.clone().multiplyScalar(-3)).add(new THREE.Vector3(0, 2.5, 0));
       camera.position.lerp(camPos, 0.4);
       const lookAt = acPos.clone().add(fwd.clone().multiplyScalar(80)).add(new THREE.Vector3(0, 0, 0));
@@ -221,6 +162,52 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
       const towerPos = new THREE.Vector3(300, 35, 250);
       camera.position.lerp(towerPos, 0.04);
       camera.lookAt(acPos);
+    } else if (cameraMode === "cinematic") {
+      // Dynamic Cinematic Mode — cycles through 4 cinematic angles every 8 seconds
+      const t = currentTime;
+      const shot = Math.floor((t % 32) / 8);
+      const fwd = headingForwardVec(camHeading);
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+
+      let camPos = new THREE.Vector3();
+      let lookAt = acPos.clone();
+
+      if (shot === 0) {
+        // Hero Low-Angle Tracking (Below & Behind looking up at belly & engines)
+        camPos = acPos.clone()
+          .sub(fwd.clone().multiplyScalar(45))
+          .sub(new THREE.Vector3(0, 12, 0))
+          .add(right.clone().multiplyScalar(12));
+        lookAt = acPos.clone().add(new THREE.Vector3(0, 4, 0));
+      } else if (shot === 1) {
+        // Wingtip Action Cam (Attached near left wingtip facing fuselage)
+        camPos = acPos.clone()
+          .add(right.clone().multiplyScalar(-24))
+          .add(new THREE.Vector3(0, 3, 0))
+          .add(fwd.clone().multiplyScalar(-6));
+        lookAt = acPos.clone().add(fwd.clone().multiplyScalar(12));
+      } else if (shot === 2) {
+        // Flyby Gate (Stationary ahead on flight path, tracking plane zooming past)
+        const flybyProgress = ((t % 8) / 8) * 200 - 100; // -100m to +100m
+        camPos = acPos.clone()
+          .add(fwd.clone().multiplyScalar(flybyProgress))
+          .add(right.clone().multiplyScalar(30))
+          .add(new THREE.Vector3(0, -8, 0));
+        lookAt = acPos.clone();
+      } else {
+        // Sweeping Orbit Flyover
+        const angle = (t % 8) * 0.25;
+        const rad = 120;
+        camPos = acPos.clone().add(new THREE.Vector3(
+          Math.cos(angle) * rad,
+          40,
+          Math.sin(angle) * rad
+        ));
+        lookAt = acPos.clone();
+      }
+
+      camera.position.lerp(camPos, 0.08);
+      camera.lookAt(lookAt);
     }
   });
 
@@ -237,14 +224,12 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
         <GLTFAircraft enginePower={enginePower} showTrail={showEngineTrail} />
       </group>
 
-      {/* Full path (faint) */}
       {pathGeometry && (
         <line>
           <primitive object={pathGeometry} attach="geometry" />
           <lineBasicMaterial color="#475569" transparent opacity={0.25} />
         </line>
       )}
-      {/* Future path (dashed cyan) */}
       {futureGeometry && (
         <line>
           <primitive object={futureGeometry} attach="geometry" />
@@ -257,7 +242,6 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
           />
         </line>
       )}
-      {/* Past path (bright yellow) */}
       {progressGeometry && (
         <line>
           <primitive object={progressGeometry} attach="geometry" />
@@ -268,36 +252,45 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
   );
 }
 
-/** Orbit camera mode — slow auto-rotation around the AIRCRAFT (not scene center). */
-function OrbitController({ samples, frame }: { samples: FlightSample[]; frame: LocalFrame }) {
+/** Interactive Orbit / Drag Camera Controller — enables click-drag orbit, pan, & scroll zoom */
+function DraggableCameraController({ samples, frame }: { samples: FlightSample[]; frame: LocalFrame }) {
   const cameraMode = usePlaybackStore((s) => s.cameraMode);
   const currentTime = usePlaybackStore((s) => s.currentTime);
-  const { camera } = useThree();
+  const controlsRef = useRef<any>(null);
 
-  useFrame(() => {
-    if (cameraMode !== "orbit") return;
-    const sample = interpolateSample(samples, currentTime);
-    if (!sample) return;
+  const sample = interpolateSample(samples, currentTime);
+  const acPos = useMemo(() => {
+    if (!sample) return new THREE.Vector3();
     const [x, y, z] = frame.toLocal(
       !isNaN(sample.lat) ? sample.lat : frame.originLat,
       !isNaN(sample.lon) ? sample.lon : frame.originLon,
       !isNaN(sample.alt) ? sample.alt : 0,
     );
-    const acPos = new THREE.Vector3(x, Math.max(y, 0.5), z);
+    return new THREE.Vector3(x, Math.max(y, 0) + MODEL_CG_HEIGHT, z);
+  }, [sample, frame]);
 
-    // Slow auto-rotation around the aircraft, with a reasonable radius
-    const t = performance.now() * 0.0003;
-    const radius = 200; // 200m orbit radius — close enough to see aircraft detail
-    const heightOffset = 80;
-    camera.position.set(
-      acPos.x + Math.cos(t) * radius,
-      acPos.y + heightOffset,
-      acPos.z + Math.sin(t) * radius,
-    );
-    camera.lookAt(acPos);
+  useFrame(() => {
+    if (controlsRef.current && (cameraMode === "orbit" || cameraMode === "free")) {
+      controlsRef.current.target.copy(acPos);
+      controlsRef.current.update();
+    }
   });
 
-  return null;
+  if (cameraMode !== "orbit" && cameraMode !== "free") return null;
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      enableDamping
+      dampingFactor={0.08}
+      rotateSpeed={0.8}
+      zoomSpeed={1.2}
+      minDistance={10}
+      maxDistance={4000}
+      target={acPos}
+    />
+  );
 }
 
 interface FlightSceneProps extends SceneProps {
@@ -321,7 +314,7 @@ export function FlightScene({ samples, frame, useRealTerrain, timeOfDay }: Fligh
           <SyntheticTerrain samples={samples} frame={frame} />
         )}
         <AnimatedAircraft samples={samples} frame={frame} />
-        <OrbitController samples={samples} frame={frame} />
+        <DraggableCameraController samples={samples} frame={frame} />
       </Suspense>
     </Canvas>
   );
