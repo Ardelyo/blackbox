@@ -72,7 +72,7 @@ export function SimulationView() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showVisSettings, setShowVisSettings] = useState(false);
-  const [showMinimap, setShowMinimap] = useState(true);
+  const [showMinimap, setShowMinimap] = useState(false);
 
   const toggleFullscreen = useCallback(() => {
     if (!containerRef.current) return;
@@ -81,6 +81,15 @@ export function SimulationView() {
     } else {
       document.exitFullscreen().then(() => setIsFullscreen(false)).catch(console.warn);
     }
+  }, []);
+
+  // Listen to fullscreen changes (e.g. Esc key exit)
+  useEffect(() => {
+    const handleFsChange = () => {
+      setIsFullscreen(!!document.fullscreenElement);
+    };
+    document.addEventListener("fullscreenchange", handleFsChange);
+    return () => document.removeEventListener("fullscreenchange", handleFsChange);
   }, []);
 
   // Keyboard Shortcuts (Space=Play/Pause, Left/Right=Seek, 1-4=Camera, F=Fullscreen)
@@ -235,15 +244,18 @@ export function SimulationView() {
                 {/* Settings & Minimap PIP Overlay (Top Right) */}
                 <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2">
                   <div className="flex gap-2">
-                    <button
-                      onClick={() => setShowMinimap(!showMinimap)}
-                      className={`flex items-center justify-center w-8 h-8 rounded-lg backdrop-blur-md border transition-all shadow-lg ${
-                        showMinimap ? "bg-amber-500/20 border-amber-500/50 text-amber-400" : "bg-black/50 border-white/10 text-slate-300 hover:text-white"
-                      }`}
-                      title="Toggle Minimap Overlay"
-                    >
-                      <MapIcon size={14} />
-                    </button>
+                    {/* Minimap PIP Toggle (Only in Fullscreen) */}
+                    {isFullscreen && (
+                      <button
+                        onClick={() => setShowMinimap(!showMinimap)}
+                        className={`flex items-center justify-center w-8 h-8 rounded-lg backdrop-blur-md border transition-all shadow-lg ${
+                          showMinimap ? "bg-amber-500/20 border-amber-500/50 text-amber-400" : "bg-black/50 border-white/10 text-slate-300 hover:text-white"
+                        }`}
+                        title="Toggle Minimap PIP Overlay"
+                      >
+                        <MapIcon size={14} />
+                      </button>
+                    )}
 
                     <button
                       onClick={() => setShowVisSettings(!showVisSettings)}
@@ -254,9 +266,9 @@ export function SimulationView() {
                     </button>
                   </div>
 
-                  {/* Minimap PIP Box */}
-                  {showMinimap && (
-                    <div className="w-[180px] h-[180px] rounded-xl bg-black/80 backdrop-blur-xl border border-white/15 overflow-hidden shadow-2xl">
+                  {/* Minimap PIP Box (Only shown in Fullscreen mode when toggled ON) */}
+                  {isFullscreen && showMinimap && (
+                    <div className="w-[200px] h-[200px] rounded-xl bg-black/85 backdrop-blur-xl border border-amber-500/30 overflow-hidden shadow-2xl transition-all">
                       <TopDownMap samples={data.samples} phases={data.phases} frame={frame} />
                     </div>
                   )}

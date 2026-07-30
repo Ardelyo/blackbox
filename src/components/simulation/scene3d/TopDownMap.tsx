@@ -23,7 +23,6 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentTime = usePlaybackStore((s) => s.currentTime);
   const setCurrentTime = usePlaybackStore((s) => s.setCurrentTime);
-  const duration = useFlightDataStore((s) => s.data?.duration ?? 0);
 
   // Project all samples to local XY (x = east, y = north)
   const projected = useMemo(() => {
@@ -44,8 +43,8 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
       if (p.y < minY) minY = p.y;
       if (p.y > maxY) maxY = p.y;
     }
-    const padX = (maxX - minX) * 0.05 + 100;
-    const padY = (maxY - minY) * 0.05 + 100;
+    const padX = (maxX - minX) * 0.08 + 100;
+    const padY = (maxY - minY) * 0.08 + 100;
     return { minX: minX - padX, maxX: maxX + padX, minY: minY - padY, maxY: maxY + padY };
   }, [projected]);
 
@@ -56,6 +55,8 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
     const dpr = window.devicePixelRatio || 1;
     const w = container.clientWidth;
     const h = container.clientHeight;
+    if (w === 0 || h === 0) return;
+
     canvas.width = w * dpr;
     canvas.height = h * dpr;
     canvas.style.width = `${w}px`;
@@ -64,22 +65,23 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
     if (!ctx) return;
     ctx.scale(dpr, dpr);
 
-    // Background
+    // Dark Background
     ctx.fillStyle = "#020617";
     ctx.fillRect(0, 0, w, h);
 
+    // Correct screen projection (North = Top y=0, South = Bottom y=h)
     const project = (x: number, y: number) => {
       const px = ((x - bounds.minX) / (bounds.maxX - bounds.minX)) * w;
-      const py = ((y - bounds.minY) / (bounds.maxY - bounds.minY)) * h;
+      const py = (1 - (y - bounds.minY) / (bounds.maxY - bounds.minY)) * h;
       return [px, py];
     };
 
-    // Grid
-    ctx.strokeStyle = "#1f2937";
+    // Background Grid
+    ctx.strokeStyle = "#1e293b";
     ctx.lineWidth = 1;
-    for (let i = 0; i <= 10; i++) {
-      const x = (i / 10) * w;
-      const y = (i / 10) * h;
+    for (let i = 0; i <= 8; i++) {
+      const x = (i / 8) * w;
+      const y = (i / 8) * h;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, h);
@@ -90,18 +92,18 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
       ctx.stroke();
     }
 
-    // Runway (at origin)
+    // Runway / Airport Origin
     const [rx, ry] = project(0, 0);
-    ctx.fillStyle = "#1f2937";
-    ctx.fillRect(rx - 3, ry - 30, 6, 60);
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(rx - 4, ry - 25, 8, 50);
     ctx.strokeStyle = "#fbbf24";
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(rx, ry - 30);
-    ctx.lineTo(rx, ry + 30);
+    ctx.moveTo(rx, ry - 25);
+    ctx.lineTo(rx, ry + 25);
     ctx.stroke();
 
-    // Phase-colored flight path
+    // Flight trajectory lines (colored by phase)
     if (projected.length > 1) {
       for (let i = 1; i < projected.length; i++) {
         const p0 = projected[i - 1];
@@ -119,57 +121,65 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
       }
     }
 
-    // Current aircraft position marker
+    // Current Aircraft Marker
     const curSample = interpolateSample(samples, currentTime);
     if (curSample && !isNaN(curSample.lat) && !isNaN(curSample.lon)) {
       const [lx, , lz] = frame.toLocal(curSample.lat, curSample.lon, curSample.alt);
       const [px, py] = project(lx, -lz);
-      // Triangle pointing in heading direction
+
+      // Correct forward/side vector calculation on 2D screen (North = -Y)
       const hdg = !isNaN(curSample.heading) ? curSample.heading : 0;
       const rad = (hdg * Math.PI) / 180;
-      const fwd = 10;
-      const side = 6;
+      const fwd = 12;
+      const side = 7;
       const cosH = Math.cos(rad);
       const sinH = Math.sin(rad);
-      // North = up = -y. Heading 0 = north. So forward vector = (-sin(hdg), -cos(hdg)) in screen space.
-      const fx = -sinH * fwd;
+
+      // Forward vector on screen (Heading 0 = North = UP -Y)
+      const fx = sinH * fwd;
       const fy = -cosH * fwd;
       const sx = cosH * side;
-      const sy = -sinH * side;
+      const sy = sinH * side;
+
+      // Aircraft Arrow Polygon (pointing forward along heading)
       ctx.fillStyle = "#fbbf24";
-      ctx.strokeStyle = "#000";
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(px + fx, py + fy);
-      ctx.lineTo(px - fx + sx, py - fy + sy);
-      ctx.lineTo(px - fx - sx, py - fy - sy);
+      ctx.moveTo(px + fx, py + fy); // Nose tip
+      ctx.lineTo(px - fx + sx, py - fy + sy); // Right wingtip
+      ctx.lineTo(px - fx * 0.5, py - fy * 0.5); // Tail notch
+      ctx.lineTo(px - fx - sx, py - fy - sy); // Left wingtip
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Pulsing circle around aircraft
-      ctx.strokeStyle = "rgba(251, 191, 36, 0.5)";
-      ctx.lineWidth = 1;
+      // Pulsing radar ring around aircraft
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.6)";
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(px, py, 16 + Math.sin(performance.now() * 0.005) * 4, 0, Math.PI * 2);
+      ctx.arc(px, py, 14 + Math.sin(performance.now() * 0.005) * 4, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // North indicator
+    // North Arrow Compass Badge (Top Right)
     ctx.fillStyle = "#fbbf24";
-    ctx.font = "bold 12px monospace";
+    ctx.font = "bold 11px monospace";
     ctx.textAlign = "center";
     ctx.fillText("N", w - 16, 16);
     ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(w - 16, 22);
-    ctx.lineTo(w - 16, 36);
+    ctx.moveTo(w - 16, 20);
+    ctx.lineTo(w - 16, 32);
+    ctx.moveTo(w - 19, 24);
+    ctx.lineTo(w - 16, 20);
+    ctx.lineTo(w - 13, 24);
     ctx.stroke();
   }, [projected, phases, bounds, samples, currentTime, frame]);
 
   useEffect(() => {
     draw();
-    // Animate the pulsing marker
     let raf: number;
     const loop = () => {
       draw();
@@ -179,19 +189,28 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
     return () => cancelAnimationFrame(raf);
   }, [draw]);
 
+  // Handle Resize
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => draw());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [draw]);
+
   const handleClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (projected.length === 0) return;
       const rect = e.currentTarget.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      // Find closest sample by projected distance
+
       let best = projected[0];
       let bestD = Infinity;
       for (const p of projected) {
-        const [px, py] = ((p.x - bounds.minX) / (bounds.maxX - bounds.minX)) * rect.width;
-        const projY = ((p.y - bounds.minY) / (bounds.maxY - bounds.minY)) * rect.height;
-        const d = Math.hypot(px - x, projY - y);
+        const px = ((p.x - bounds.minX) / (bounds.maxX - bounds.minX)) * rect.width;
+        const py = (1 - (p.y - bounds.minY) / (bounds.maxY - bounds.minY)) * rect.height;
+        const d = Math.hypot(px - x, py - y);
         if (d < bestD) {
           bestD = d;
           best = p;
