@@ -118,7 +118,9 @@ export function coordinatedTurnRoll(tasKt: number, headingRateDegPerSec: number)
   const omega = (headingRateDegPerSec * Math.PI) / 180; // rad/s
   const g = 9.81;
   const rollRad = Math.atan((vMs * omega) / g);
-  return (rollRad * 180) / Math.PI;
+  let rollDeg = (rollRad * 180) / Math.PI;
+  // Clamp to realistic airliner bank angle limit (+-30 deg)
+  return Math.max(-30, Math.min(30, rollDeg));
 }
 
 /**
@@ -141,7 +143,7 @@ export function pitchFromVS(vsFpm: number, tasKt: number): number {
   const vsFps = vsFpm / 60; // ft/sec
   const tasFps = tasKt * 1.68781; // kt to ft/sec
   const sinPitch = vsFps / tasFps;
-  if (Math.abs(sinPitch) > 0.9) return Math.sign(sinPitch) * 65;
+  if (Math.abs(sinPitch) > 0.9) return Math.sign(sinPitch) * 20;
   const pitchRad = Math.asin(sinPitch);
   let pitchDeg = (pitchRad * 180) / Math.PI;
   // Clamp to transport aircraft envelope
@@ -158,9 +160,10 @@ export function pitchFromVS(vsFpm: number, tasKt: number): number {
  *    `useTrackHeading` flag is set), derive it from the position trajectory
  *    (track heading). This guarantees the aircraft always points along its
  *    path — no drift.
- * 2. PITCH: If recorded pitch is valid, use it. Otherwise derive from VS+TAS.
- * 3. ROLL: If recorded roll is valid, use it. Otherwise derive from the
- *    coordinated-turn formula based on heading rate.
+ * 2. PITCH: If recorded pitch is valid, use it. Otherwise derive from VS+TAS
+ *    and flight phase (takeoff rotation, climb, descent, flare).
+ * 3. ROLL: Automatically calculate coordinated turn bank angle from track heading rate
+ *    and airspeed so turning ALWAYS tilts naturally according to physics.
  *
  * All values are slerp-smoothed over a small time window to avoid jitter.
  */
@@ -232,7 +235,6 @@ export function resolveAttitude(
     ) {
       const trackA = trackHeading(sBack.lat, sBack.lon, sFwd.lat, sFwd.lon);
       const trackB = trackHeading(a.lat, a.lon, b.lat, b.lon);
-      // Average the two for smoothness (both should be close)
       heading = isNaN(trackB) ? trackA : slerpAngle(trackA, trackB, 0.5);
     } else if (!isNaN(a.heading)) {
       heading = a.heading;
@@ -245,41 +247,63 @@ export function resolveAttitude(
 
   // --- PITCH ---
   let pitch: number;
-  if (!isNaN(a.pitch) && !isNaN(b.pitch)) {
-    pitch = a.pitch + (b.pitch - a.pitch) * t;
-  } else if (computePitch) {
-    const vs = !isNaN(a.vs) ? a.vs : 0;
-    const tas = !isNaN(a.ias) ? a.ias : !isNaN(a.gs) ? a.gs : 250;
-    pitch = pitchFromVS(vs, tas);
-  } else {
-    pitch = !isNaN(a.pitch) ? a.pitch : 0;
+  const recordedPitch = (!isNaN(a.pitch) && !isNaN(b.pitch)) ? (a.pitch + (b.pitch - a.pitch) * t) : NaN;
+  const vs = !isNaN(a.vs) ? a.vs : 0;
+  const tas = !isNaN(a.ias) ? a.ias : !isNaN(a.gs) ? a.gs : 250;
+  const radioAlt = !isNaN(a.radioAlt) ? a.radioAlt : !isNaN(a.alt) ? a.alt : 1000;
+
+  let physicsPitch = pitchFromVS(vs, tas);
+
+  // Takeoff / Rotation & Landing flare flight dynamics
+  if (radioAlt < 200 && vs > 300) {
+    // Rotation on takeoff: pitch up smoothly 8 - 14 deg
+    const rotationProgress = Math.min(1, vs / 1000);
+    physicsPitch = Math.max(physicsPitch, 8 + rotationProgress * 6);
+  } else if (radioAlt < 15 && vs <= 300) {
+    // On ground / taxi / takeoff roll before rotation
+    physicsPitch = 0;
+  } else if (radioAlt < 50 && vs < -100) {
+    // Flare before touchdown
+    physicsPitch = Math.max(physicsPitch, 3.5);
   }
 
-  // --- ROLL ---
-  let roll: number;
-  if (!isNaN(a.roll) && !isNaN(b.roll)) {
-    roll = a.roll + (b.roll - a.roll) * t;
-  } else if (computeRoll) {
-    // Compute heading rate over the smoothing window
-    const tLookback = Math.max(0, target - smoothWindow);
-    const sBack = findSampleAt(samples, tLookback) ?? a;
-    let hBack: number;
-    if (!isNaN(sBack.heading)) hBack = sBack.heading;
-    else if (!isNaN(sBack.lat) && !isNaN(sBack.lon) && !isNaN(a.lat) && !isNaN(a.lon)) {
-      hBack = trackHeading(sBack.lat, sBack.lon, a.lat, a.lon);
-    } else {
-      hBack = heading;
-    }
-    const dt = Math.max(0.1, target - tLookback);
-    let hRate = 0;
-    if (!isNaN(hBack) && !isNaN(heading)) {
-      let diff = ((heading - hBack + 540) % 360) - 180;
-      hRate = diff / dt; // deg/sec
-    }
-    const tas = !isNaN(a.ias) ? a.ias : !isNaN(a.gs) ? a.gs : 250;
-    roll = coordinatedTurnRoll(tas, hRate);
+  if (!isNaN(recordedPitch) && Math.abs(recordedPitch) > 1.0 && !computePitch) {
+    pitch = recordedPitch;
+  } else if (!isNaN(physicsPitch)) {
+    pitch = physicsPitch;
   } else {
-    roll = !isNaN(a.roll) ? a.roll : 0;
+    pitch = !isNaN(recordedPitch) ? recordedPitch : 0;
+  }
+
+  // --- ROLL (TILTING) ---
+  // Compute turning rate over central difference window
+  const tLookback = Math.max(0, target - 1.5);
+  const tLookahead = Math.min(samples[samples.length - 1].t, target + 1.5);
+  const sBack = findSampleAt(samples, tLookback) ?? a;
+  const sFwd = findSampleAt(samples, tLookahead) ?? b;
+  let hBack = !isNaN(sBack.heading) ? sBack.heading : trackHeading(sBack.lat, sBack.lon, a.lat, a.lon);
+  let hFwd = !isNaN(sFwd.heading) ? sFwd.heading : trackHeading(b.lat, b.lon, sFwd.lat, sFwd.lon);
+
+  let dt = Math.max(0.2, tLookahead - tLookback);
+  let hRate = 0;
+  if (!isNaN(hBack) && !isNaN(hFwd) && dt > 0) {
+    let diff = ((hFwd - hBack + 540) % 360) - 180;
+    hRate = diff / dt; // deg/sec
+  }
+
+  const physicsRoll = coordinatedTurnRoll(tas, hRate);
+  const recordedRoll = (!isNaN(a.roll) && !isNaN(b.roll)) ? (a.roll + (b.roll - a.roll) * t) : NaN;
+
+  let roll: number;
+  if (!isNaN(physicsRoll) && Math.abs(physicsRoll) > 0.1) {
+    if (!isNaN(recordedRoll) && Math.abs(recordedRoll) > 1.0) {
+      // Blend recorded roll with physics-calculated bank angle for smooth natural tilting
+      roll = recordedRoll * 0.3 + physicsRoll * 0.7;
+    } else {
+      roll = physicsRoll;
+    }
+  } else {
+    roll = !isNaN(recordedRoll) ? recordedRoll : 0;
   }
 
   return { heading, pitch, roll };

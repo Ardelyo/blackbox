@@ -6,22 +6,8 @@ import type { FlightSample } from "@/lib/types";
 import { LocalFrame } from "@/lib/simulation/geodesy";
 
 /**
- * Real-world terrain mesh generated from open elevation data.
- *
- * Approach:
- * 1. Compute the flight path's lat/lon bounding box.
- * 2. Query a public DEM (digital elevation model) API for a grid of elevation
- *    samples within that bbox.
- * 3. Build a Three.js PlaneGeometry and displace each vertex by its elevation.
- * 4. Apply a satellite imagery texture (also fetched from a public tile server)
- *    as the surface material, OR use elevation-based color shading.
- *
- * We use the free Open-Meteo elevation API (no API key required, generous rate
- * limits, supports up to 100 points per request) and a color-shaded material
- * (no satellite texture, to avoid tile-server rate limits).
- *
- * For production accident reconstruction with real satellite imagery, swap the
- * material for a Cesium World Imagery texture (requires Cesium Ion token).
+ * Real-world terrain mesh generated from open DEM elevation data
+ * and textured with high-resolution satellite map imagery (Esri World Imagery).
  */
 
 interface TerrainProps {
@@ -35,14 +21,35 @@ interface ElevationResponse {
   longitude: number[];
 }
 
-const GRID_SIZE = 24; // 24x24 = 576 elevation samples per terrain patch (6 API chunks)
+const GRID_SIZE = 24; // 24x24 elevation grid
+
+function latLonToTile(lat: number, lon: number, z: number) {
+  const latRad = (lat * Math.PI) / 180;
+  const n = Math.pow(2, z);
+  const xTile = Math.floor(((lon + 180) / 360) * n);
+  const yTile = Math.floor(
+    ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n
+  );
+  return { x: xTile, y: yTile };
+}
+
+function tileToLatLonBounds(x: number, y: number, z: number) {
+  const n = Math.pow(2, z);
+  const lonMin = (x / n) * 360 - 180;
+  const lonMax = ((x + 1) / n) * 360 - 180;
+  const latMaxRad = Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n)));
+  const latMinRad = Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 1)) / n)));
+  const latMin = (latMinRad * 180) / Math.PI;
+  const latMax = (latMaxRad * 180) / Math.PI;
+  return { latMin, latMax, lonMin, lonMax };
+}
 
 export function RealTerrain({ samples, frame }: TerrainProps) {
   const [elevations, setElevations] = useState<number[] | null>(null);
+  const [satelliteTexture, setSatelliteTexture] = useState<THREE.CanvasTexture | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  // Compute lat/lon bbox of the flight
+  // Flight lat/lon bounding box
   const bbox = useMemo(() => {
     let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
     for (const s of samples) {
@@ -53,10 +60,8 @@ export function RealTerrain({ samples, frame }: TerrainProps) {
       if (s.lon > maxLon) maxLon = s.lon;
     }
     if (!isFinite(minLat)) {
-      // Fallback to demo route
       return { minLat: 33.5, maxLat: 38.0, minLon: -118.5, maxLon: -122.5 };
     }
-    // Tighter bbox (5% padding) so terrain features are visible
     const padLat = (maxLat - minLat) * 0.05 + 0.02;
     const padLon = (maxLon - minLon) * 0.05 + 0.02;
     return {
@@ -71,7 +76,6 @@ export function RealTerrain({ samples, frame }: TerrainProps) {
   useEffect(() => {
     let cancelled = false;
 
-    // Generate grid of lat/lon points
     const lats: number[] = [];
     const lons: number[] = [];
     for (let i = 0; i < GRID_SIZE; i++) {
@@ -83,7 +87,6 @@ export function RealTerrain({ samples, frame }: TerrainProps) {
       }
     }
 
-    // Open-Meteo API limit: ~100 points per request. We have 1024 — split into chunks.
     const chunkSize = 100;
     const chunks: { lats: number[]; lons: number[] }[] = [];
     for (let i = 0; i < lats.length; i += chunkSize) {
@@ -93,50 +96,36 @@ export function RealTerrain({ samples, frame }: TerrainProps) {
       });
     }
 
-    // Sequential fetch with retry on rate-limit (avoid 429 from parallel requests)
     (async () => {
       try {
         const allElevations: number[][] = [];
         for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx++) {
           if (cancelled) return;
           const c = chunks[chunkIdx];
-          const latStr = c.lats.join(",");
-          const lonStr = c.lons.join(",");
-          const url = `https://api.open-meteo.com/v1/elevation?latitude=${latStr}&longitude=${lonStr}`;
+          const url = `https://api.open-meteo.com/v1/elevation?latitude=${c.lats.join(",")}&longitude=${c.lons.join(",")}`;
 
-          // Retry with exponential backoff on rate-limit (429)
           let r: Response | null = null;
-          for (let attempt = 0; attempt < 4; attempt++) {
+          for (let attempt = 0; attempt < 3; attempt++) {
             if (cancelled) return;
             r = await fetch(url);
             if (r.ok) break;
             if (r.status === 429) {
-              // Exponential backoff: 1s, 2s, 4s, 8s
-              const waitMs = 1000 * Math.pow(2, attempt);
-              console.warn(`Elevation API 429 (chunk ${chunkIdx}, attempt ${attempt + 1}), retrying in ${waitMs}ms...`);
-              await new Promise((resolve) => setTimeout(resolve, waitMs));
-              continue;
+              await new Promise((res) => setTimeout(res, 500 * (attempt + 1)));
             }
-            throw new Error(`Elevation API error: ${r.status}`);
           }
-          if (!r || !r.ok) {
-            throw new Error(`Elevation API failed after retries: ${r?.status ?? "no response"}`);
+          if (r && r.ok) {
+            const data: ElevationResponse = await r.json();
+            allElevations.push(data.elevation);
           }
-          const data: ElevationResponse = await r.json();
-          allElevations.push(data.elevation);
-          // Small delay between successful requests
-          await new Promise((resolve) => setTimeout(resolve, 300));
+          await new Promise((res) => setTimeout(res, 150));
         }
-        if (cancelled) return;
-        const flat = allElevations.flat();
-        setElevations(flat);
-        setLoading(false);
-        setError(null);
+        if (!cancelled && allElevations.length > 0) {
+          setElevations(allElevations.flat());
+          setLoading(false);
+        }
       } catch (e) {
-        if (cancelled) return;
-        console.warn("Real terrain fetch failed:", e);
-        setError(e instanceof Error ? e.message : String(e));
-        setLoading(false);
+        console.warn("Elevation fetch warning:", e);
+        if (!cancelled) setLoading(false);
       }
     })();
 
@@ -145,106 +134,128 @@ export function RealTerrain({ samples, frame }: TerrainProps) {
     };
   }, [bbox]);
 
-  // Build the terrain mesh
-  const meshData = useMemo(() => {
-    if (!elevations) return null;
+  // Fetch Esri World Imagery satellite map tiles & stitch onto Canvas texture
+  useEffect(() => {
+    let cancelled = false;
 
-    // Find elevation range for normalization
-    let minEl = Infinity;
-    let maxEl = -Infinity;
-    for (const e of elevations) {
-      if (e < minEl) minEl = e;
-      if (e > maxEl) maxEl = e;
+    const latSpan = bbox.maxLat - bbox.minLat;
+    let z = 11;
+    if (latSpan < 0.2) z = 13;
+    else if (latSpan > 2.0) z = 9;
+
+    const tMin = latLonToTile(bbox.maxLat, bbox.minLon, z); // North-West tile
+    const tMax = latLonToTile(bbox.minLat, bbox.maxLon, z); // South-East tile
+
+    const xCount = Math.min(6, Math.max(1, tMax.x - tMin.x + 1));
+    const yCount = Math.min(6, Math.max(1, tMax.y - tMin.y + 1));
+
+    const tileSize = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = xCount * tileSize;
+    canvas.height = yCount * tileSize;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    let loadedCount = 0;
+    const totalTiles = xCount * yCount;
+
+    for (let dy = 0; dy < yCount; dy++) {
+      for (let dx = 0; dx < xCount; dx++) {
+        const tx = tMin.x + dx;
+        const ty = tMin.y + dy;
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.src = `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`;
+
+        img.onload = () => {
+          if (cancelled) return;
+          ctx.drawImage(img, dx * tileSize, dy * tileSize, tileSize, tileSize);
+          loadedCount++;
+          if (loadedCount === totalTiles) {
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.needsUpdate = true;
+            tex.wrapS = THREE.ClampToEdgeWrapping;
+            tex.wrapT = THREE.ClampToEdgeWrapping;
+            setSatelliteTexture(tex);
+          }
+        };
+        img.onerror = () => {
+          loadedCount++;
+          if (loadedCount === totalTiles && !cancelled) {
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.needsUpdate = true;
+            setSatelliteTexture(tex);
+          }
+        };
+      }
     }
-    const elRange = Math.max(maxEl - minEl, 1);
 
-    // Build geometry: a GRID_SIZE x GRID_SIZE plane
+    return () => {
+      cancelled = true;
+    };
+  }, [bbox]);
+
+  // Build terrain mesh geometry
+  const meshData = useMemo(() => {
     const geo = new THREE.PlaneGeometry(1, 1, GRID_SIZE - 1, GRID_SIZE - 1);
     const positions = geo.attributes.position;
+    const uvs = new Float32Array(GRID_SIZE * GRID_SIZE * 2);
 
-    // Vertical exaggeration factor — real terrain is too flat to see at flight scale.
-    // Multiply elevation by 3.0 so a 3000m mountain becomes 9000m visually, making
-    // terrain features clearly visible from the air.
-    const VERTICAL_EXAGGERATION = 3.0;
+    const VERTICAL_EXAGGERATION = 2.0;
 
-    // Compute local coordinates for each grid corner using the LocalFrame
     for (let i = 0; i < GRID_SIZE; i++) {
       for (let j = 0; j < GRID_SIZE; j++) {
         const lat = bbox.minLat + (i / (GRID_SIZE - 1)) * (bbox.maxLat - bbox.minLat);
         const lon = bbox.minLon + (j / (GRID_SIZE - 1)) * (bbox.maxLon - bbox.minLon);
         const [x, , z] = frame.toLocal(lat, lon, 0);
+
         const eIdx = i * GRID_SIZE + j;
-        const elev = elevations[eIdx] ?? 0;
-        // Apply vertical exaggeration for visual clarity
+        const elev = elevations ? (elevations[eIdx] ?? 0) : 0;
         const y = elev * VERTICAL_EXAGGERATION;
 
         const vertIdx = i * GRID_SIZE + j;
         positions.setXYZ(vertIdx, x, y, z);
+
+        // UV mapping relative to bbox
+        const u = j / (GRID_SIZE - 1);
+        const v = i / (GRID_SIZE - 1);
+        uvs[vertIdx * 2] = u;
+        uvs[vertIdx * 2 + 1] = v;
       }
     }
+
     positions.needsUpdate = true;
+    geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geo.computeVertexNormals();
 
-    // Color vertices based on ABSOLUTE elevation thresholds (so the same color
-    // means the same thing regardless of flight bbox).
+    // Elevation color shading fallback
     const colors = new Float32Array(GRID_SIZE * GRID_SIZE * 3);
-    for (let i = 0; i < elevations.length; i++) {
-      const e = elevations[i];
-      let r, g, b;
-      if (e < 100) {
-        // Sea level / coastal — sandy
-        r = 0.65; g = 0.60; b = 0.45;
-      } else if (e < 500) {
-        // Lowland — green
-        r = 0.30; g = 0.50; b = 0.20;
-      } else if (e < 1500) {
-        // Hills — darker green/brown
-        r = 0.40; g = 0.40; b = 0.20;
-      } else if (e < 2500) {
-        // Mountain — brown
-        r = 0.50; g = 0.40; b = 0.25;
-      } else if (e < 3500) {
-        // High mountain — light brown/gray
-        r = 0.60; g = 0.55; b = 0.50;
-      } else {
-        // Snow caps — white
-        r = 0.95; g = 0.95; b = 0.95;
-      }
+    for (let i = 0; i < (elevations ? elevations.length : GRID_SIZE * GRID_SIZE); i++) {
+      const e = elevations ? elevations[i] : 0;
+      let r = 0.3, g = 0.5, b = 0.2;
+      if (e < 50) { r = 0.65; g = 0.60; b = 0.45; }
+      else if (e < 500) { r = 0.25; g = 0.48; b = 0.20; }
+      else if (e < 1500) { r = 0.42; g = 0.40; b = 0.22; }
+      else if (e < 2500) { r = 0.55; g = 0.42; b = 0.28; }
+      else { r = 0.90; g = 0.90; b = 0.90; }
+
       colors[i * 3] = r;
       colors[i * 3 + 1] = g;
       colors[i * 3 + 2] = b;
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
-    return { geometry: geo, minEl, maxEl };
+    return { geometry: geo };
   }, [elevations, bbox, frame]);
 
-  if (loading) {
-    return (
-      <mesh>
-        <boxGeometry args={[1, 1, 1]} />
-        <meshBasicMaterial color="#fbbf24" wireframe />
-      </mesh>
-    );
-  }
-
-  if (error || !meshData) {
-    // Fallback: render a flat plane with grid
-    return (
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[50000, 50000]} />
-        <meshStandardMaterial color="#3a3022" roughness={0.95} />
-      </mesh>
-    );
-  }
-
   return (
-    <mesh geometry={meshData.geometry} rotation={[0, 0, 0]} receiveShadow>
+    <mesh geometry={meshData.geometry} receiveShadow>
       <meshStandardMaterial
-        vertexColors
-        roughness={0.9}
+        map={satelliteTexture ?? undefined}
+        vertexColors={!satelliteTexture}
+        roughness={0.8}
         metalness={0.0}
-        flatShading={false}
         side={THREE.DoubleSide}
       />
     </mesh>
