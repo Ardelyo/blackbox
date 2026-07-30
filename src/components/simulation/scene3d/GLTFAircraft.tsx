@@ -1,18 +1,16 @@
 "use client";
 
-import { useMemo, useRef, useEffect, useState, Component, ReactNode } from "react";
+import { useMemo, useRef, useEffect, Component, ReactNode } from "react";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { AircraftModel } from "./AircraftModel";
 
 /**
- * High-quality 3D Aircraft Model loaded from /models/airliner.glb (binary GLTF airliner).
+ * High-quality 3D Aircraft Model loaded from /models/airliner.glb.
  *
- * Automatically computes bounding box dimensions to dynamically place:
- *  - Wingtip nav lights (red port / green starboard / white tail)
- *  - Engine turbofan glows & exhaust discs
- *  - Engine contrails
- * Includes ErrorBoundary fallback to procedural model if GLTF fails.
+ * Fixed orientation:
+ * Rotates the mesh 180° around Y-axis so nose points toward -Z (forward),
+ * tail at +Z, left wing at -X, and right wing at +X.
  */
 
 interface GLTFAircraftProps {
@@ -20,7 +18,7 @@ interface GLTFAircraftProps {
   showTrail?: boolean;
 }
 
-// Preload the model for instant availability
+// Preload the model
 useGLTF.preload("/models/airliner.glb");
 
 function GLTFAircraftInner({ enginePower = 0.7, showTrail = true }: GLTFAircraftProps) {
@@ -30,25 +28,31 @@ function GLTFAircraftInner({ enginePower = 0.7, showTrail = true }: GLTFAircraft
   // Clone scene so we can mutate materials safely
   const cloned = useMemo(() => scene.clone(true), [scene]);
 
-  // Compute model dimensions for accurate light & engine positioning
+  // Compute model dimensions after 180° Y rotation alignment
   const bounds = useMemo(() => {
+    // Rotate a temporary box to compute aligned local bounds
     const box = new THREE.Box3().setFromObject(cloned);
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
+    const rawSize = box.getSize(new THREE.Vector3());
 
-    // Scale model to standard 45m wingspan if needed
+    // Scale model to realistic ~45m wingspan
     let scale = 1.0;
-    if (size.x > 0 && (size.x < 15 || size.x > 80)) {
-      scale = 45.0 / size.x;
+    if (rawSize.x > 0 && (rawSize.x < 15 || rawSize.x > 80)) {
+      scale = 45.0 / rawSize.x;
     }
 
-    const wingX = (size.x / 2) * scale;
-    const tailY = (box.max.y - center.y) * scale;
-    const tailZ = (box.max.z - center.z) * scale;
-    const engineX = wingX * 0.35;
-    const engineY = (box.min.y - center.y) * scale * 0.5;
+    // After 180° rotation:
+    // Nose is at -Z (approx -8m * scale)
+    // Tail is at +Z (approx +13.4m * scale)
+    // Left wingtip at -X (approx -12.87m * scale)
+    // Right wingtip at +X (approx +12.87m * scale)
+    const wingX = (rawSize.x / 2) * scale;
+    const tailY = 5.4 * scale;
+    const tailZ = 13.4 * scale;
+    const engineX = 3.4 * scale;
+    const engineY = -0.7 * scale;
+    const engineZ = -1.9 * scale;
 
-    return { scale, wingX, tailY, tailZ, engineX, engineY, size };
+    return { scale, wingX, tailY, tailZ, engineX, engineY, engineZ };
   }, [cloned]);
 
   useEffect(() => {
@@ -66,26 +70,27 @@ function GLTFAircraftInner({ enginePower = 0.7, showTrail = true }: GLTFAircraft
     });
   }, [cloned]);
 
-  // Wingtip nav light extra overlays for far visibility
+  // Nav light positions in aligned model space (nose = -Z, tail = +Z)
   const navLights = useMemo(() => [
-    { pos: [-bounds.wingX, 0.5, 0] as [number, number, number], color: "#ff0000" }, // Left port (red)
-    { pos: [bounds.wingX, 0.5, 0] as [number, number, number], color: "#00ff00" },  // Right starboard (green)
+    { pos: [-bounds.wingX, 0.5, 0] as [number, number, number], color: "#ff0000" }, // Port / Left (red)
+    { pos: [bounds.wingX, 0.5, 0] as [number, number, number], color: "#00ff00" },  // Starboard / Right (green)
     { pos: [0, bounds.tailY, bounds.tailZ] as [number, number, number], color: "#ffffff" }, // Tail (white)
   ], [bounds]);
 
   return (
-    <group ref={groupRef} scale={[bounds.scale, bounds.scale, bounds.scale]}>
-      <primitive object={cloned} />
+    <group ref={groupRef}>
+      {/* 180° Y-rotation aligns mesh nose to -Z (forward along flight path) */}
+      <primitive object={cloned} rotation={[0, Math.PI, 0]} scale={[bounds.scale, bounds.scale, bounds.scale]} />
 
       {/* Nav lights & halo glows */}
       {navLights.map((light, i) => (
         <group key={`nav-${i}`} position={light.pos}>
           <mesh>
-            <sphereGeometry args={[0.5, 12, 12]} />
+            <sphereGeometry args={[0.4, 12, 12]} />
             <meshBasicMaterial color={light.color} toneMapped={false} />
           </mesh>
           <mesh>
-            <sphereGeometry args={[1.2, 12, 12]} />
+            <sphereGeometry args={[1.0, 12, 12]} />
             <meshBasicMaterial
               color={light.color}
               transparent
@@ -98,9 +103,9 @@ function GLTFAircraftInner({ enginePower = 0.7, showTrail = true }: GLTFAircraft
         </group>
       ))}
 
-      {/* Engine exhaust point lights */}
+      {/* Engine exhaust point lights & glow discs at engine exhausts */}
       {[-bounds.engineX, bounds.engineX].map((x, i) => (
-        <group key={`engine-${i}`} position={[x, bounds.engineY, 0]}>
+        <group key={`engine-${i}`} position={[x, bounds.engineY, bounds.engineZ]}>
           <pointLight
             color="#ffaa33"
             intensity={enginePower * 5}
@@ -108,7 +113,7 @@ function GLTFAircraftInner({ enginePower = 0.7, showTrail = true }: GLTFAircraft
             decay={2}
           />
           <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[1.2, 16]} />
+            <circleGeometry args={[1.0, 16]} />
             <meshBasicMaterial
               color="#ffcc66"
               transparent
