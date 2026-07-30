@@ -33,11 +33,12 @@ interface StripChartProps {
   phases: FlightPhase[];
   duration: number;
   currentTime: number;
+  hoverTime: number | null;
   height: number;
 }
 
 /** A single strip chart drawn on a canvas. */
-function StripChart({ series, samples, phases, duration, currentTime, height }: StripChartProps) {
+function StripChart({ series, samples, phases, duration, currentTime, hoverTime, height }: StripChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -199,13 +200,67 @@ function StripChart({ series, samples, phases, duration, currentTime, height }: 
     ctx.font = "bold 10px monospace";
     ctx.textAlign = "left";
     ctx.fillText(`${series.label} (${series.unit})`, 4, 10);
-  }, [dsSamples, phases, duration, currentTime, series, yMin, yMax, height]);
+  
+    // Hover crosshair
+    if (hoverTime !== null) {
+      const hx = padL + (hoverTime / duration) * plotW;
+      ctx.strokeStyle = "#ffffff44";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(hx, padT);
+      ctx.lineTo(hx, padT + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      
+      const hoverSample = dsSamples.length > 0
+        ? dsSamples.reduce((best, s) => {
+            const v = s[series.key] as number;
+            if (isNaN(v)) return best;
+            if (Math.abs(s.t - hoverTime) < Math.abs(best.t - hoverTime)) return s;
+            return best;
+          }, dsSamples[0])
+        : null;
+      if (hoverSample) {
+        const v = hoverSample[series.key] as number;
+        if (!isNaN(v)) {
+          const hy = padT + (1 - (v - yMin) / (yMax - yMin)) * plotH;
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(hx, hy, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }, [dsSamples, phases, duration, currentTime, hoverTime, series, yMin, yMax, height]);
 
   useEffect(() => {
     draw();
   }, [draw]);
 
   // Click-to-seek
+  
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const padL = 44;
+      const padR = 8;
+      const plotW = rect.width - padL - padR;
+      if (x >= padL && x <= rect.width - padR) {
+        const t = ((x - padL) / plotW) * duration;
+        usePlaybackStore.getState().setHoverTime(Math.max(0, Math.min(duration, t)));
+      } else {
+        usePlaybackStore.getState().setHoverTime(null);
+      }
+    },
+    [duration]
+  );
+  
+  const handlePointerLeave = useCallback(() => {
+    usePlaybackStore.getState().setHoverTime(null);
+  }, []);
+
   const handleClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
@@ -223,6 +278,8 @@ function StripChart({ series, samples, phases, duration, currentTime, height }: 
     <div
       ref={containerRef}
       onClick={handleClick}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
       style={{ position: "relative", width: "100%", height, cursor: "crosshair" }}
     >
       <canvas ref={canvasRef} />
@@ -246,6 +303,7 @@ function formatTime(seconds: number): string {
 export function ChartsPanel() {
   const data = useFlightDataStore((s) => s.data);
   const currentTime = usePlaybackStore((s) => s.currentTime);
+  const hoverTime = usePlaybackStore((s) => s.hoverTime);
 
   if (!data) {
     return (
@@ -295,6 +353,7 @@ export function ChartsPanel() {
           phases={data.phases}
           duration={data.duration}
           currentTime={currentTime}
+          hoverTime={hoverTime}
           height={90}
         />
       ))}

@@ -18,6 +18,7 @@ interface PlaybackState {
   showCockpit: boolean;
   showCharts: boolean;
   selectedEventId: string | null;
+  hoverTime: number | null;
   /** Whether to use real-world terrain tiles instead of synthetic ground plane. */
   useRealTerrain: boolean;
   /** Whether to show engine exhaust glow / particle trail. */
@@ -37,6 +38,7 @@ interface PlaybackState {
   toggleCockpit: () => void;
   toggleCharts: () => void;
   setSelectedEventId: (id: string | null) => void;
+  setHoverTime: (t: number | null) => void;
   setUseRealTerrain: (b: boolean) => void;
   setShowEngineTrail: (b: boolean) => void;
   setTimeOfDay: (t: number) => void;
@@ -55,6 +57,7 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   showCockpit: true,
   showCharts: true,
   selectedEventId: null,
+  hoverTime: null,
   useRealTerrain: false,
   showEngineTrail: true,
   timeOfDay: 12, // noon by default
@@ -80,6 +83,7 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   toggleCockpit: () => set((s) => ({ showCockpit: !s.showCockpit })),
   toggleCharts: () => set((s) => ({ showCharts: !s.showCharts })),
   setSelectedEventId: (id) => set({ selectedEventId: id }),
+  setHoverTime: (t) => set({ hoverTime: t }),
   setUseRealTerrain: (b) => set({ useRealTerrain: b }),
   setShowEngineTrail: (b) => set({ showEngineTrail: b }),
   setTimeOfDay: (t) => set({ timeOfDay: t }),
@@ -88,6 +92,7 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
       currentTime: 0,
       isPlaying: false,
       selectedEventId: null,
+  hoverTime: null,
       _lastWallMs: 0,
     }),
 }));

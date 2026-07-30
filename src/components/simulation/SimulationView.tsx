@@ -12,6 +12,7 @@ import { TransportControls } from "@/components/simulation/timeline/TransportCon
 import { TopDownMap } from "./scene3d/TopDownMap";
 import { HUDOverlay } from "./scene3d/HUDOverlay";
 import { Button } from "@/components/ui/button";
+import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import {
   Eye,
   Map as MapIcon,
@@ -200,175 +201,169 @@ export function SimulationView() {
       </div>
 
       {/* --- MAIN CONTENT SPLIT --- */}
-      <div className="flex flex-1 overflow-hidden relative">
-        
+      <PanelGroup direction="horizontal" className="flex-1 w-full h-full">
         {/* Left: Cockpit / PFD */}
-        <div 
-          className={`transition-all duration-300 ease-in-out border-r border-slate-800 bg-slate-950 overflow-y-auto ${
-            showCockpit ? "w-[360px] min-w-[360px] opacity-100" : "w-0 min-w-0 opacity-0 border-r-0"
-          }`}
-        >
-          <div className="w-[360px]">
-            <PFDPanel />
-          </div>
-        </div>
+        {showCockpit && (
+          <>
+            <Panel defaultSize={25} minSize={15} maxSize={40} className="bg-slate-950 flex flex-col h-full z-10 border-r border-slate-800">
+              <div className="flex-1 overflow-y-auto">
+                <PFDPanel />
+              </div>
+            </Panel>
+            <PanelResizeHandle className="w-1 bg-slate-800 hover:bg-amber-500/50 transition-colors cursor-col-resize z-20" />
+          </>
+        )}
 
         {/* Center: 3D Viewport & Charts */}
-        <div className="flex-1 flex flex-col min-w-0 relative">
-          
-          {/* Main 3D / Map Canvas Area */}
-          <div ref={containerRef} className="flex-1 relative bg-slate-950 overflow-hidden">
-            
-            {/* FLOATING UI: Top Center Tabs */}
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex p-1 rounded-lg bg-black/50 backdrop-blur-md border border-white/10 shadow-lg">
-              <TabButton active={centerTab === "3d"} onClick={() => setCenterTab("3d")} icon={<Box size={14} />} label="3D VIEW" />
-              <TabButton active={centerTab === "map"} onClick={() => setCenterTab("map")} icon={<MapIcon size={14} />} label="MAP" />
-              <TabButton active={centerTab === "config"} onClick={() => setCenterTab("config")} icon={<Settings size={14} />} label="CONFIG" />
-            </div>
+        <Panel className="flex flex-col min-w-0 bg-slate-950 relative">
+          <PanelGroup direction="vertical">
+            {/* Top: 3D Canvas */}
+            <Panel className="relative">
+              {/* FLOATING UI: Top Center Tabs */}
+              <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex p-1 rounded-lg bg-black/50 backdrop-blur-md border border-white/10 shadow-lg">
+                <TabButton active={centerTab === "3d"} onClick={() => setCenterTab("3d")} icon={<Box size={14} />} label="3D VIEW" />
+                <TabButton active={centerTab === "map"} onClick={() => setCenterTab("map")} icon={<MapIcon size={14} />} label="MAP" />
+                <TabButton active={centerTab === "config"} onClick={() => setCenterTab("config")} icon={<Settings size={14} />} label="CONFIG" />
+              </div>
 
-            {/* FLOATING UI: 3D View Controls */}
-            {centerTab === "3d" && (
-              <>
-                {/* Camera Modes Dock (Bottom Center) */}
-                <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex p-1.5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 shadow-2xl">
-                  <CamBtn active={cameraMode === "chase"} onClick={() => setCameraMode("chase")} label="Chase" icon={<Camera size={14} />} />
-                  <CamBtn active={cameraMode === "cockpit"} onClick={() => setCameraMode("cockpit")} label="Cockpit" icon={<Eye size={14} />} />
-                  <CamBtn active={cameraMode === "cinematic"} onClick={() => setCameraMode("cinematic")} label="Cinematic" icon={<Film size={14} />} />
-                  <div className="w-[1px] h-6 bg-white/20 mx-1 self-center" />
-                  <CamBtn active={cameraMode === "orbit"} onClick={() => setCameraMode("orbit")} label="Orbit" icon={<Box size={14} />} />
-                  <CamBtn active={cameraMode === "free"} onClick={() => setCameraMode("free")} label="Free" icon={<Move size={14} />} />
-                  <div className="w-[1px] h-6 bg-white/20 mx-1 self-center" />
-                  <CamBtn active={cameraMode === "tower"} onClick={() => setCameraMode("tower")} label="Tower" icon={<MapIcon size={14} />} />
-                </div>
+              {/* FLOATING UI: 3D View Controls */}
+              {centerTab === "3d" && (
+                <>
+                  <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex p-1.5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 shadow-2xl">
+                    <CamBtn active={cameraMode === "chase"} onClick={() => setCameraMode("chase")} label="Chase" icon={<Camera size={14} />} />
+                    <CamBtn active={cameraMode === "cockpit"} onClick={() => setCameraMode("cockpit")} label="Cockpit" icon={<Eye size={14} />} />
+                    <CamBtn active={cameraMode === "cinematic"} onClick={() => setCameraMode("cinematic")} label="Cinematic" icon={<Film size={14} />} />
+                    <div className="w-[1px] h-6 bg-white/20 mx-1 self-center" />
+                    <CamBtn active={cameraMode === "orbit"} onClick={() => setCameraMode("orbit")} label="Orbit" icon={<Box size={14} />} />
+                    <CamBtn active={cameraMode === "free"} onClick={() => setCameraMode("free")} label="Free" icon={<Move size={14} />} />
+                    <div className="w-[1px] h-6 bg-white/20 mx-1 self-center" />
+                    <CamBtn active={cameraMode === "tower"} onClick={() => setCameraMode("tower")} label="Tower" icon={<MapIcon size={14} />} />
+                  </div>
 
-                {/* Settings & Minimap PIP Overlay (Top Right) */}
-                <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2">
-                  <div className="flex gap-2">
-                    {/* Minimap PIP Toggle (Only in Fullscreen) */}
-                    {isFullscreen && (
+                  <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2">
+                    <div className="flex gap-2">
+                      {isFullscreen && (
+                        <button
+                          onClick={() => setShowMinimap(!showMinimap)}
+                          className={`flex items-center justify-center w-8 h-8 rounded-lg backdrop-blur-md border transition-all shadow-lg ${
+                            showMinimap ? "bg-amber-500/20 border-amber-500/50 text-amber-400" : "bg-black/50 border-white/10 text-slate-300 hover:text-white"
+                          }`}
+                          title="Toggle Minimap PIP Overlay"
+                        >
+                          <MapIcon size={14} />
+                        </button>
+                      )}
+
                       <button
-                        onClick={() => setShowMinimap(!showMinimap)}
-                        className={`flex items-center justify-center w-8 h-8 rounded-lg backdrop-blur-md border transition-all shadow-lg ${
-                          showMinimap ? "bg-amber-500/20 border-amber-500/50 text-amber-400" : "bg-black/50 border-white/10 text-slate-300 hover:text-white"
-                        }`}
-                        title="Toggle Minimap PIP Overlay"
+                        onClick={() => setShowVisSettings(!showVisSettings)}
+                        className="flex items-center justify-center w-8 h-8 rounded-lg bg-black/50 backdrop-blur-md border border-white/10 text-slate-300 hover:text-white hover:bg-black/70 transition-all shadow-lg"
+                        title="Visualization Settings"
                       >
-                        <MapIcon size={14} />
+                        <SlidersHorizontal size={14} />
                       </button>
+                    </div>
+
+                    {isFullscreen && showMinimap && (
+                      <div className="w-[200px] h-[200px] rounded-xl bg-black/85 backdrop-blur-xl border border-amber-500/30 overflow-hidden shadow-2xl transition-all pointer-events-auto">
+                        <TopDownMap samples={data.samples} phases={data.phases} frame={frame} />
+                      </div>
                     )}
 
-                    <button
-                      onClick={() => setShowVisSettings(!showVisSettings)}
-                      className="flex items-center justify-center w-8 h-8 rounded-lg bg-black/50 backdrop-blur-md border border-white/10 text-slate-300 hover:text-white hover:bg-black/70 transition-all shadow-lg"
-                      title="Visualization Settings"
-                    >
-                      <SlidersHorizontal size={14} />
-                    </button>
-                  </div>
-
-                  {/* Minimap PIP Box (Only shown in Fullscreen mode when toggled ON) */}
-                  {isFullscreen && showMinimap && (
-                    <div className="w-[200px] h-[200px] rounded-xl bg-black/85 backdrop-blur-xl border border-amber-500/30 overflow-hidden shadow-2xl transition-all">
-                      <TopDownMap samples={data.samples} phases={data.phases} frame={frame} />
-                    </div>
-                  )}
-
-                  {/* Expanding Settings Panel */}
-                  <div className={`transition-all duration-200 origin-top-right overflow-hidden ${
-                    showVisSettings ? "opacity-100 scale-100" : "opacity-0 scale-95 pointer-events-none"
-                  }`}>
-                    <div className="flex flex-col gap-2 p-3 w-[200px] rounded-xl bg-black/70 backdrop-blur-xl border border-white/10 shadow-2xl">
-                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">
-                        Environment
-                      </div>
-                      
-                      <VisToggle
-                        active={useRealTerrain}
-                        onClick={() => setUseRealTerrain(!useRealTerrain)}
-                        icon={<Mountain size={14} />}
-                        label="Real Terrain"
-                      />
-                      <VisToggle
-                        active={showEngineTrail}
-                        onClick={() => setShowEngineTrail(!showEngineTrail)}
-                        icon={<Sparkles size={14} />}
-                        label="Engine Trails"
-                      />
-                      <VisToggle
-                        active={isFullscreen}
-                        onClick={toggleFullscreen}
-                        icon={isFullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
-                        label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
-                      />
-
-                      <div className="h-[1px] bg-white/10 my-1" />
-                      
-                      <div className="px-1 pt-1">
-                        <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
-                          <div className="flex items-center gap-1.5"><Sun size={12} className="text-amber-400"/> Time</div>
-                          <span className="font-bold text-amber-400">
-                            {String(Math.floor(timeOfDay)).padStart(2, "0")}:{String(Math.floor((timeOfDay % 1) * 60)).padStart(2, "0")}
-                          </span>
+                    <div className={`transition-all duration-200 origin-top-right overflow-hidden ${
+                      showVisSettings ? "opacity-100 scale-100" : "opacity-0 scale-95 pointer-events-none"
+                    }`}>
+                      <div className="flex flex-col gap-2 p-3 w-[200px] rounded-xl bg-black/70 backdrop-blur-xl border border-white/10 shadow-2xl">
+                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">
+                          Environment
                         </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={24}
-                          step={0.25}
-                          value={timeOfDay}
-                          onChange={(e) => setTimeOfDay(parseFloat(e.target.value))}
-                          className="w-full h-1.5 bg-slate-800 rounded-full appearance-none cursor-pointer accent-amber-400"
+                        
+                        <VisToggle
+                          active={useRealTerrain}
+                          onClick={() => setUseRealTerrain(!useRealTerrain)}
+                          icon={<Mountain size={14} />}
+                          label="Real Terrain"
                         />
+                        <VisToggle
+                          active={showEngineTrail}
+                          onClick={() => setShowEngineTrail(!showEngineTrail)}
+                          icon={<Sparkles size={14} />}
+                          label="Engine Trails"
+                        />
+                        <VisToggle
+                          active={isFullscreen}
+                          onClick={toggleFullscreen}
+                          icon={isFullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
+                          label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+                        />
+
+                        <div className="h-[1px] bg-white/10 my-1" />
+                        
+                        <div className="px-1 pt-1">
+                          <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
+                            <div className="flex items-center gap-1.5"><Sun size={12} className="text-amber-400"/> Time</div>
+                            <span className="font-bold text-amber-400">
+                              {String(Math.floor(timeOfDay)).padStart(2, "0")}:{String(Math.floor((timeOfDay % 1) * 60)).padStart(2, "0")}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={24}
+                            step={0.25}
+                            value={timeOfDay}
+                            onChange={(e) => setTimeOfDay(parseFloat(e.target.value))}
+                            className="w-full h-1.5 bg-slate-800 rounded-full appearance-none cursor-pointer accent-amber-400"
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              </>
-            )}
+                </>
+              )}
 
-            {/* Viewport Content */}
-            {centerTab === "3d" && (
+              <div ref={containerRef} className="absolute inset-0 bg-slate-950 overflow-hidden">
+                {centerTab === "3d" && (
+                  <>
+                    <Suspense fallback={null}>
+                      <FlightScene samples={data.samples} frame={frame} useRealTerrain={useRealTerrain} timeOfDay={timeOfDay} />
+                    </Suspense>
+                    <HUDOverlay />
+                    <CaptionOverlay />
+                  </>
+                )}
+                {centerTab === "map" && <TopDownMap samples={data.samples} phases={data.phases} frame={frame} />}
+                {centerTab === "config" && <ConfigView />}
+              </div>
+            </Panel>
+
+            {/* Bottom: Charts Panel */}
+            {showCharts && (
               <>
-                <Suspense fallback={null}>
-                  <FlightScene samples={data.samples} frame={frame} useRealTerrain={useRealTerrain} timeOfDay={timeOfDay} />
-                </Suspense>
-                <HUDOverlay />
-                <CaptionOverlay />
+                <PanelResizeHandle className="h-1 bg-slate-800 hover:bg-amber-500/50 transition-colors cursor-row-resize z-20" />
+                <Panel defaultSize={30} minSize={15} maxSize={50} className="bg-slate-950 border-t border-slate-800">
+                  <ChartsPanel />
+                </Panel>
               </>
             )}
-            
-            {centerTab === "map" && <TopDownMap samples={data.samples} phases={data.phases} frame={frame} />}
-            {centerTab === "config" && <ConfigView />}
-          </div>
-
-          {/* Bottom Charts Panel */}
-          <div 
-            className={`transition-all duration-300 ease-in-out border-t border-slate-800 bg-slate-950 ${
-              showCharts ? "h-[280px] opacity-100" : "h-0 opacity-0 border-t-0"
-            }`}
-          >
-            {showCharts && <ChartsPanel />}
-          </div>
-        </div>
+          </PanelGroup>
+        </Panel>
 
         {/* Right: Transcript Panel */}
-        <div 
-          className={`transition-all duration-300 ease-in-out border-l border-slate-800 bg-slate-950 flex flex-col ${
-            showTranscriptPanel ? "w-[300px] min-w-[300px] opacity-100" : "w-0 min-w-0 opacity-0 border-l-0"
-          }`}
-        >
-          <div className="w-[300px] h-full flex flex-col">
-            <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 bg-slate-900/50">
-              <span className="text-[10px] font-bold text-amber-400 tracking-wider">ATC / CVR TRANSCRIPT</span>
-              <span className="text-[10px] text-slate-500">{transcript.length} items</span>
-            </div>
-            <div className="flex-1 overflow-hidden">
-              <TranscriptPanel />
-            </div>
-          </div>
-        </div>
-
-      </div>
+        {showTranscriptPanel && (
+          <>
+            <PanelResizeHandle className="w-1 bg-slate-800 hover:bg-amber-500/50 transition-colors cursor-col-resize z-20" />
+            <Panel defaultSize={20} minSize={15} maxSize={30} className="bg-slate-950 flex flex-col h-full z-10 border-l border-slate-800">
+              <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 bg-slate-900/50">
+                <span className="text-[10px] font-bold text-amber-400 tracking-wider">ATC / CVR TRANSCRIPT</span>
+                <span className="text-[10px] text-slate-500">{transcript.length} items</span>
+              </div>
+              <div className="flex-1 overflow-hidden">
+                <TranscriptPanel />
+              </div>
+            </Panel>
+          </>
+        )}
+      </PanelGroup>
 
       {/* --- BOTTOM TRANSPORT CONTROLS --- */}
       <TransportControls />
