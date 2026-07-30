@@ -41,13 +41,14 @@ export interface AircraftAttitude {
 /**
  * Compute a Three.js Euler rotation (YXZ order) from heading/pitch/roll.
  *
- * This is the CORRECT formula for an aircraft model where the nose points -Z,
- * wings span X, and up is +Y, placed in an ENU (East-North-Up) scene where
- * North is -Z, East is +X, and Up is +Y.
+ * MAPPING (for nose=-Z model in ENU scene):
+ *   rotation.x = +pitch   (positive pitch = nose tilts UP towards +Y sky)
+ *   rotation.y = -heading (negative because +Y rotation takes North→West, but heading increases North→East)
+ *   rotation.z = -roll    (negative because +Z rotation lifts right wing, but +roll drops right wing)
  */
 export function attitudeToEuler(att: AircraftAttitude): THREE.Euler {
   const yaw = THREE.MathUtils.degToRad(-att.heading);
-  const pitch = THREE.MathUtils.degToRad(-att.pitch);
+  const pitch = THREE.MathUtils.degToRad(att.pitch);
   const roll = THREE.MathUtils.degToRad(-att.roll);
   return new THREE.Euler(pitch, yaw, roll, "YXZ");
 }
