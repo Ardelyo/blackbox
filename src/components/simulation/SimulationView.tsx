@@ -28,6 +28,9 @@ import {
   Move,
   Maximize,
   Minimize,
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronUp
 } from "lucide-react";
 
 // Dynamically import the Three.js scene so it only loads client-side
@@ -36,19 +39,9 @@ const FlightScene = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "#fbbf24",
-          fontFamily: "monospace",
-          background: "#020617",
-        }}
-      >
-        Loading 3D engine...
+      <div className="w-full h-full flex flex-col items-center justify-center text-amber-400 font-mono bg-slate-950">
+        <div className="w-8 h-8 border-2 border-amber-400 border-t-transparent rounded-full animate-spin mb-4" />
+        Loading 3D Engine...
       </div>
     ),
   },
@@ -76,6 +69,7 @@ export function SimulationView() {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showVisSettings, setShowVisSettings] = useState(false);
 
   const toggleFullscreen = () => {
     if (!containerRef.current) return;
@@ -92,478 +86,275 @@ export function SimulationView() {
     return new LocalFrame(data.samples);
   }, [data]);
 
-  if (!data || !frame) {
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          color: "#6b7280",
-          fontFamily: "monospace",
-          background: "#020617",
-        }}
-      >
-        No flight data loaded.
-      </div>
-    );
-  }
+  if (!data || !frame) return null;
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        height: "100vh",
-        width: "100vw",
-        background: "#020617",
-        color: "#e5e7eb",
-        fontFamily: "monospace",
-        overflow: "hidden",
-      }}
-    >
-      {/* Top bar */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "6px 12px",
-          background: "#0a0e14",
-          borderBottom: "1px solid #1f2937",
-          fontSize: 11,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ color: "#fbbf24", fontWeight: "bold", letterSpacing: 2 }}>
-            FLIGHTREPLAY 3D
-          </span>
-          <span style={{ color: "#6b7280" }}>|</span>
-          <span style={{ color: "#9ca3af" }}>{data.callsign ?? "—"}</span>
-          <span style={{ color: "#6b7280" }}>|</span>
-          <span style={{ color: "#9ca3af" }}>{data.airport ?? "—"}</span>
-          <span style={{ color: "#6b7280" }}>|</span>
-          <span style={{ color: "#9ca3af" }}>
-            {data.samples.length} samples · {data.events.length} events
-          </span>
+    <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-200 font-mono overflow-hidden">
+      
+      {/* --- TOP HEADER BAR --- */}
+      <div className="flex items-center justify-between px-4 py-2 bg-slate-900 border-b border-slate-800 shadow-sm z-20">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="text-amber-400 font-bold tracking-widest text-xs">
+              FLIGHTREPLAY 3D
+            </span>
+          </div>
+          
+          <div className="h-4 w-[1px] bg-slate-700" />
+          
+          <div className="flex items-center gap-3 text-xs">
+            <span className="text-slate-300 font-medium">{data.callsign ?? "UNKNOWN"}</span>
+            <span className="text-slate-500">•</span>
+            <span className="text-slate-400">{data.airport ?? "ROUTE"}</span>
+            <span className="text-slate-500">•</span>
+            <span className="text-slate-500">
+              {data.samples.length} samples
+            </span>
+          </div>
         </div>
-        <div style={{ display: "flex", gap: 4 }}>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleCockpit}
-            style={{
-              color: showCockpit ? "#fbbf24" : "#6b7280",
-              fontSize: 10,
-              height: 24,
-            }}
-          >
-            <Gauge size={12} /> PFD
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleCharts}
-            style={{
-              color: showCharts ? "#fbbf24" : "#6b7280",
-              fontSize: 10,
-              height: 24,
-            }}
-          >
-            <LineChart size={12} /> Charts
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleTranscriptPanel}
-            style={{
-              color: showTranscriptPanel ? "#fbbf24" : "#6b7280",
-              fontSize: 10,
-              height: 24,
-            }}
-          >
-            <MessageSquare size={12} /> Transcript
-          </Button>
+
+        {/* Panel Toggles */}
+        <div className="flex gap-2">
+          <PanelToggleBtn 
+            active={showCockpit} 
+            onClick={toggleCockpit} 
+            icon={<Gauge size={14} />} 
+            label="PFD" 
+          />
+          <PanelToggleBtn 
+            active={showCharts} 
+            onClick={toggleCharts} 
+            icon={<LineChart size={14} />} 
+            label="CHARTS" 
+          />
+          <PanelToggleBtn 
+            active={showTranscriptPanel} 
+            onClick={toggleTranscriptPanel} 
+            icon={<MessageSquare size={14} />} 
+            label="ATC / CVR" 
+          />
         </div>
       </div>
 
-      {/* Main content area */}
-      <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-        {/* Left: PFD */}
-        {showCockpit && (
-          <div
-            style={{
-              width: 360,
-              minWidth: 360,
-              borderRight: "1px solid #1f2937",
-              overflowY: "auto",
-              background: "#020617",
-            }}
-          >
+      {/* --- MAIN CONTENT SPLIT --- */}
+      <div className="flex flex-1 overflow-hidden relative">
+        
+        {/* Left: Cockpit / PFD */}
+        <div 
+          className={`transition-all duration-300 ease-in-out border-r border-slate-800 bg-slate-950 overflow-y-auto ${
+            showCockpit ? "w-[360px] min-w-[360px] opacity-100" : "w-0 min-w-0 opacity-0 border-r-0"
+          }`}
+        >
+          <div className="w-[360px]">
             <PFDPanel />
           </div>
-        )}
+        </div>
 
-        {/* Center: 3D view + charts */}
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-          }}
-        >
-          {/* 3D view / Map / Config tab container */}
-          <div ref={containerRef} style={{ flex: 1, position: "relative", overflow: "hidden", background: "#020617" }}>
-            {/* Tab buttons */}
-            <div
-              style={{
-                position: "absolute",
-                top: 8,
-                left: "50%",
-                transform: "translateX(-50%)",
-                zIndex: 10,
-                display: "flex",
-                gap: 2,
-                background: "rgba(0,0,0,0.7)",
-                borderRadius: 4,
-                padding: 2,
-                border: "1px solid #1f2937",
-              }}
-            >
-              <TabButton
-                active={centerTab === "3d"}
-                onClick={() => setCenterTab("3d")}
-                icon={<Box size={12} />}
-                label="3D View"
-              />
-              <TabButton
-                active={centerTab === "map"}
-                onClick={() => setCenterTab("map")}
-                icon={<MapIcon size={12} />}
-                label="Top-Down"
-              />
-              <TabButton
-                active={centerTab === "config"}
-                onClick={() => setCenterTab("config")}
-                icon={<Settings size={12} />}
-                label="Config"
-              />
+        {/* Center: 3D Viewport & Charts */}
+        <div className="flex-1 flex flex-col min-w-0 relative">
+          
+          {/* Main 3D / Map Canvas Area */}
+          <div ref={containerRef} className="flex-1 relative bg-slate-950 overflow-hidden">
+            
+            {/* FLOATING UI: Top Center Tabs */}
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex p-1 rounded-lg bg-black/50 backdrop-blur-md border border-white/10 shadow-lg">
+              <TabButton active={centerTab === "3d"} onClick={() => setCenterTab("3d")} icon={<Box size={14} />} label="3D VIEW" />
+              <TabButton active={centerTab === "map"} onClick={() => setCenterTab("map")} icon={<MapIcon size={14} />} label="MAP" />
+              <TabButton active={centerTab === "config"} onClick={() => setCenterTab("config")} icon={<Settings size={14} />} label="CONFIG" />
             </div>
 
-            {/* Camera mode buttons + visualization controls (only for 3D view) */}
+            {/* FLOATING UI: 3D View Controls */}
             {centerTab === "3d" && (
               <>
-              <div
-                style={{
-                  position: "absolute",
-                  top: 50,
-                  left: 12,
-                  zIndex: 10,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 2,
-                  background: "rgba(0,0,0,0.7)",
-                  borderRadius: 4,
-                  padding: 4,
-                  border: "1px solid #1f2937",
-                }}
-              >
-                <CamBtn active={cameraMode === "chase"} onClick={() => setCameraMode("chase")} label="Chase" icon={<Camera size={12} />} />
-                <CamBtn active={cameraMode === "cockpit"} onClick={() => setCameraMode("cockpit")} label="Cockpit" icon={<Eye size={12} />} />
-                <CamBtn active={cameraMode === "cinematic"} onClick={() => setCameraMode("cinematic")} label="Cinematic" icon={<Film size={12} />} />
-                <CamBtn active={cameraMode === "orbit"} onClick={() => setCameraMode("orbit")} label="Orbit (Drag)" icon={<Box size={12} />} />
-                <CamBtn active={cameraMode === "free"} onClick={() => setCameraMode("free")} label="Free Drag" icon={<Move size={12} />} />
-                <CamBtn active={cameraMode === "tower"} onClick={() => setCameraMode("tower")} label="Tower" icon={<MapIcon size={12} />} />
-              </div>
-
-              {/* Visualization controls (right side) */}
-              <div
-                style={{
-                  position: "absolute",
-                  top: 50,
-                  right: 12,
-                  zIndex: 10,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 6,
-                  background: "rgba(0,0,0,0.75)",
-                  borderRadius: 4,
-                  padding: 8,
-                  border: "1px solid #1f2937",
-                  fontFamily: "monospace",
-                  fontSize: 10,
-                  color: "#9ca3af",
-                  minWidth: 160,
-                  backdropFilter: "blur(4px)",
-                }}
-              >
-                <div style={{ color: "#fbbf24", fontWeight: "bold", fontSize: 10, marginBottom: 2 }}>
-                  Visualization
+                {/* Camera Modes Dock (Bottom Center) */}
+                <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 flex p-1.5 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 shadow-2xl">
+                  <CamBtn active={cameraMode === "chase"} onClick={() => setCameraMode("chase")} label="Chase" icon={<Camera size={14} />} />
+                  <CamBtn active={cameraMode === "cockpit"} onClick={() => setCameraMode("cockpit")} label="Cockpit" icon={<Eye size={14} />} />
+                  <CamBtn active={cameraMode === "cinematic"} onClick={() => setCameraMode("cinematic")} label="Cinematic" icon={<Film size={14} />} />
+                  <div className="w-[1px] h-6 bg-white/20 mx-1 self-center" />
+                  <CamBtn active={cameraMode === "orbit"} onClick={() => setCameraMode("orbit")} label="Orbit" icon={<Box size={14} />} />
+                  <CamBtn active={cameraMode === "free"} onClick={() => setCameraMode("free")} label="Free" icon={<Move size={14} />} />
+                  <div className="w-[1px] h-6 bg-white/20 mx-1 self-center" />
+                  <CamBtn active={cameraMode === "tower"} onClick={() => setCameraMode("tower")} label="Tower" icon={<MapIcon size={14} />} />
                 </div>
 
-                {/* Fullscreen toggle */}
-                <button
-                  onClick={toggleFullscreen}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "4px 6px",
-                    background: isFullscreen ? "rgba(251, 191, 36, 0.2)" : "transparent",
-                    color: isFullscreen ? "#fbbf24" : "#9ca3af",
-                    border: `1px solid ${isFullscreen ? "#fbbf24" : "#374151"}`,
-                    borderRadius: 3,
-                    cursor: "pointer",
-                    fontFamily: "monospace",
-                    fontSize: 10,
-                    textAlign: "left",
-                    width: "100%",
-                  }}
-                >
-                  {isFullscreen ? <Minimize size={12} /> : <Maximize size={12} />}
-                  {isFullscreen ? "Exit Fullscreen" : "Fullscreen 3D"}
-                </button>
+                {/* Settings & Visualization Toggles (Top Right) */}
+                <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2">
+                  <button
+                    onClick={() => setShowVisSettings(!showVisSettings)}
+                    className="flex items-center justify-center w-8 h-8 rounded-lg bg-black/50 backdrop-blur-md border border-white/10 text-slate-300 hover:text-white hover:bg-black/70 transition-all shadow-lg"
+                    title="Visualization Settings"
+                  >
+                    <SlidersHorizontal size={14} />
+                  </button>
 
-                {/* Real terrain toggle */}
-                <button
-                  onClick={() => setUseRealTerrain(!useRealTerrain)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "4px 6px",
-                    background: useRealTerrain ? "rgba(52, 211, 153, 0.15)" : "transparent",
-                    color: useRealTerrain ? "#34d399" : "#9ca3af",
-                    border: `1px solid ${useRealTerrain ? "#34d399" : "#374151"}`,
-                    borderRadius: 3,
-                    cursor: "pointer",
-                    fontFamily: "monospace",
-                    fontSize: 10,
-                    textAlign: "left",
-                    width: "100%",
-                  }}
-                >
-                  <Mountain size={12} />
-                  Real Terrain
-                  <span style={{ marginLeft: "auto", fontSize: 9 }}>
-                    {useRealTerrain ? "ON" : "OFF"}
-                  </span>
-                </button>
+                  {/* Expanding Settings Panel */}
+                  <div className={`transition-all duration-200 origin-top-right overflow-hidden ${
+                    showVisSettings ? "opacity-100 scale-100" : "opacity-0 scale-95 pointer-events-none"
+                  }`}>
+                    <div className="flex flex-col gap-2 p-3 w-[200px] rounded-xl bg-black/70 backdrop-blur-xl border border-white/10 shadow-2xl">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">
+                        Environment
+                      </div>
+                      
+                      <VisToggle
+                        active={useRealTerrain}
+                        onClick={() => setUseRealTerrain(!useRealTerrain)}
+                        icon={<Mountain size={14} />}
+                        label="Real Terrain"
+                      />
+                      <VisToggle
+                        active={showEngineTrail}
+                        onClick={() => setShowEngineTrail(!showEngineTrail)}
+                        icon={<Sparkles size={14} />}
+                        label="Engine Trails"
+                      />
+                      <VisToggle
+                        active={isFullscreen}
+                        onClick={toggleFullscreen}
+                        icon={isFullscreen ? <Minimize size={14} /> : <Maximize size={14} />}
+                        label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+                      />
 
-                {/* Engine trail toggle */}
-                <button
-                  onClick={() => setShowEngineTrail(!showEngineTrail)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "4px 6px",
-                    background: showEngineTrail ? "rgba(251, 191, 36, 0.15)" : "transparent",
-                    color: showEngineTrail ? "#fbbf24" : "#9ca3af",
-                    border: `1px solid ${showEngineTrail ? "#fbbf24" : "#374151"}`,
-                    borderRadius: 3,
-                    cursor: "pointer",
-                    fontFamily: "monospace",
-                    fontSize: 10,
-                    textAlign: "left",
-                    width: "100%",
-                  }}
-                >
-                  <Sparkles size={12} />
-                  Engine Trail
-                  <span style={{ marginLeft: "auto", fontSize: 9 }}>
-                    {showEngineTrail ? "ON" : "OFF"}
-                  </span>
-                </button>
-
-                {/* Time of day slider */}
-                <div style={{ marginTop: 4 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
-                    <Sun size={12} style={{ color: "#fbbf24" }} />
-                    <span style={{ color: "#9ca3af" }}>Time of day</span>
-                    <span style={{ marginLeft: "auto", color: "#fbbf24", fontWeight: "bold" }}>
-                      {String(Math.floor(timeOfDay)).padStart(2, "0")}:{String(Math.floor((timeOfDay % 1) * 60)).padStart(2, "0")}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={24}
-                    step={0.25}
-                    value={timeOfDay}
-                    onChange={(e) => setTimeOfDay(parseFloat(e.target.value))}
-                    style={{
-                      width: "100%",
-                      height: 4,
-                      appearance: "none",
-                      background: "#1f2937",
-                      borderRadius: 2,
-                      outline: "none",
-                      cursor: "pointer",
-                    }}
-                  />
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 8, color: "#6b7280", marginTop: 2 }}>
-                    <span>00:00</span>
-                    <span>06:00</span>
-                    <span>12:00</span>
-                    <span>18:00</span>
-                    <span>24:00</span>
+                      <div className="h-[1px] bg-white/10 my-1" />
+                      
+                      <div className="px-1 pt-1">
+                        <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
+                          <div className="flex items-center gap-1.5"><Sun size={12} className="text-amber-400"/> Time</div>
+                          <span className="font-bold text-amber-400">
+                            {String(Math.floor(timeOfDay)).padStart(2, "0")}:{String(Math.floor((timeOfDay % 1) * 60)).padStart(2, "0")}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={24}
+                          step={0.25}
+                          value={timeOfDay}
+                          onChange={(e) => setTimeOfDay(parseFloat(e.target.value))}
+                          className="w-full h-1.5 bg-slate-800 rounded-full appearance-none cursor-pointer accent-amber-400"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
               </>
             )}
 
-            {/* Tab content */}
+            {/* Viewport Content */}
             {centerTab === "3d" && (
               <>
-                <Suspense fallback={<div style={{ padding: 16, color: "#fbbf24" }}>Loading 3D engine...</div>}>
-                  <FlightScene
-                    samples={data.samples}
-                    frame={frame}
-                    useRealTerrain={useRealTerrain}
-                    timeOfDay={timeOfDay}
-                  />
+                <Suspense fallback={null}>
+                  <FlightScene samples={data.samples} frame={frame} useRealTerrain={useRealTerrain} timeOfDay={timeOfDay} />
                 </Suspense>
                 <HUDOverlay />
                 <CaptionOverlay />
               </>
             )}
-            {centerTab === "map" && (
-              <TopDownMap samples={data.samples} phases={data.phases} frame={frame} />
-            )}
-            {centerTab === "config" && (
-              <ConfigView />
-            )}
+            
+            {centerTab === "map" && <TopDownMap samples={data.samples} phases={data.phases} frame={frame} />}
+            {centerTab === "config" && <ConfigView />}
           </div>
 
-          {/* Bottom: charts */}
-          {showCharts && (
-            <div
-              style={{
-                height: 280,
-                borderTop: "1px solid #1f2937",
-                background: "#020617",
-              }}
-            >
-              <ChartsPanel />
-            </div>
-          )}
+          {/* Bottom Charts Panel */}
+          <div 
+            className={`transition-all duration-300 ease-in-out border-t border-slate-800 bg-slate-950 ${
+              showCharts ? "h-[280px] opacity-100" : "h-0 opacity-0 border-t-0"
+            }`}
+          >
+            {showCharts && <ChartsPanel />}
+          </div>
         </div>
 
-        {/* Right: Transcript panel */}
-        {showTranscriptPanel && (
-          <div
-            style={{
-              width: 280,
-              minWidth: 280,
-              borderLeft: "1px solid #1f2937",
-              background: "#020617",
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
-            <div
-              style={{
-                padding: "6px 10px",
-                borderBottom: "1px solid #1f2937",
-                fontSize: 11,
-                color: "#fbbf24",
-                fontWeight: "bold",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <span>TRANSCRIPT</span>
-              <span style={{ color: "#6b7280", fontWeight: "normal" }}>
-                {transcript.length} entries
-              </span>
+        {/* Right: Transcript Panel */}
+        <div 
+          className={`transition-all duration-300 ease-in-out border-l border-slate-800 bg-slate-950 flex flex-col ${
+            showTranscriptPanel ? "w-[300px] min-w-[300px] opacity-100" : "w-0 min-w-0 opacity-0 border-l-0"
+          }`}
+        >
+          <div className="w-[300px] h-full flex flex-col">
+            <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 bg-slate-900/50">
+              <span className="text-[10px] font-bold text-amber-400 tracking-wider">ATC / CVR TRANSCRIPT</span>
+              <span className="text-[10px] text-slate-500">{transcript.length} items</span>
             </div>
-            <div style={{ flex: 1, overflow: "hidden" }}>
+            <div className="flex-1 overflow-hidden">
               <TranscriptPanel />
             </div>
           </div>
-        )}
+        </div>
+
       </div>
 
-      {/* Bottom: transport */}
+      {/* --- BOTTOM TRANSPORT CONTROLS --- */}
       <TransportControls />
     </div>
   );
 }
 
-function TabButton({
-  active,
-  onClick,
-  icon,
-  label,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  label: string;
-}) {
+/* --- REUSABLE UI COMPONENTS --- */
+
+function PanelToggleBtn({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
   return (
     <button
       onClick={onClick}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 4,
-        padding: "4px 10px",
-        background: active ? "#fbbf24" : "transparent",
-        color: active ? "#000" : "#9ca3af",
-        border: "none",
-        borderRadius: 3,
-        cursor: "pointer",
-        fontFamily: "monospace",
-        fontSize: 10,
-        fontWeight: active ? "bold" : "normal",
-        transition: "all 0.15s",
-      }}
+      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[10px] font-bold tracking-wide transition-colors ${
+        active 
+          ? "bg-slate-800 text-amber-400 border border-slate-700 shadow-inner" 
+          : "bg-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-800/50"
+      }`}
     >
-      {icon}
-      {label}
+      {icon} {label}
     </button>
   );
 }
 
-function CamBtn({
-  active,
-  onClick,
-  label,
-  icon,
-}: {
-  active: boolean;
-  onClick: () => void;
-  label: string;
-  icon: React.ReactNode;
-}) {
+function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[10px] font-bold tracking-wide transition-all ${
+        active 
+          ? "bg-slate-700/80 text-white shadow-sm" 
+          : "text-slate-400 hover:text-white hover:bg-slate-800/50"
+      }`}
+    >
+      {icon} {label}
+    </button>
+  );
+}
+
+function CamBtn({ active, onClick, label, icon }: { active: boolean; onClick: () => void; label: string; icon: React.ReactNode; }) {
   return (
     <button
       onClick={onClick}
       title={label}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 4,
-        padding: "3px 6px",
-        background: active ? "#fbbf24" : "transparent",
-        color: active ? "#000" : "#9ca3af",
-        border: "none",
-        borderRadius: 3,
-        cursor: "pointer",
-        fontFamily: "monospace",
-        fontSize: 10,
-        fontWeight: active ? "bold" : "normal",
-        minWidth: 70,
-      }}
+      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-bold tracking-wide transition-all ${
+        active 
+          ? "bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 shadow-sm" 
+          : "text-slate-400 border border-transparent hover:text-slate-200 hover:bg-slate-800/50"
+      }`}
     >
-      {icon}
-      {label}
+      {icon} <span className="hidden sm:inline">{label}</span>
+    </button>
+  );
+}
+
+function VisToggle({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center justify-between w-full px-2 py-1.5 rounded-md text-xs transition-colors ${
+        active 
+          ? "bg-amber-500/10 text-amber-400" 
+          : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        {icon} <span>{label}</span>
+      </div>
+      <div className={`w-6 h-3.5 rounded-full relative transition-colors ${active ? "bg-amber-500" : "bg-slate-700"}`}>
+        <div className={`absolute top-[2px] w-2.5 h-2.5 bg-white rounded-full transition-all ${active ? "left-[12px]" : "left-[2px]"}`} />
+      </div>
     </button>
   );
 }
@@ -572,61 +363,43 @@ function ConfigView() {
   const data = useFlightDataStore((s) => s.data);
   if (!data) return null;
   return (
-    <div
-      style={{
-        padding: 24,
-        color: "#e5e7eb",
-        fontSize: 12,
-        overflowY: "auto",
-        height: "100%",
-      }}
-    >
-      <h3 style={{ color: "#fbbf24", marginBottom: 12 }}>Flight Information</h3>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 24 }}>
-        <InfoRow label="Callsign" value={data.callsign ?? "—"} />
-        <InfoRow label="Route" value={data.airport ?? "—"} />
-        <InfoRow label="Duration" value={`${Math.floor(data.duration / 60)}m ${Math.floor(data.duration % 60)}s`} />
-        <InfoRow label="Samples" value={String(data.samples.length)} />
-        <InfoRow label="Skipped rows" value={String(data.skippedRows)} />
-        <InfoRow label="Events detected" value={String(data.events.length)} />
-        <InfoRow label="Phases detected" value={String(data.phases.length)} />
-        <InfoRow label="Start epoch" value={data.startEpochMs ? new Date(data.startEpochMs).toISOString() : "relative"} />
+    <div className="p-6 text-slate-200 text-xs overflow-y-auto h-full max-w-4xl mx-auto">
+      <h3 className="text-amber-400 font-bold tracking-widest mb-4 border-b border-slate-800 pb-2">FLIGHT METADATA</h3>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
+        <InfoRow label="CALLSIGN" value={data.callsign ?? "—"} />
+        <InfoRow label="ROUTE" value={data.airport ?? "—"} />
+        <InfoRow label="DURATION" value={`${Math.floor(data.duration / 60)}m ${Math.floor(data.duration % 60)}s`} />
+        <InfoRow label="SAMPLES" value={String(data.samples.length)} />
+        <InfoRow label="EVENTS" value={String(data.events.length)} />
+        <InfoRow label="PHASES" value={String(data.phases.length)} />
+        <InfoRow label="SKIPPED" value={String(data.skippedRows)} />
+        <InfoRow label="EPOCH" value={data.startEpochMs ? new Date(data.startEpochMs).toISOString().split('T')[1].replace('Z','') : "REL"} />
       </div>
 
-      <h3 style={{ color: "#fbbf24", marginBottom: 12 }}>Column Mapping</h3>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 4, fontSize: 11 }}>
-        {Object.entries(data.mapping).map(([k, v]) => (
-          <div key={k} style={{ display: "contents" }}>
-            <div style={{ color: "#9ca3af" }}>{k}</div>
-            <div style={{ color: "#fbbf24" }}>{v}</div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div>
+          <h3 className="text-amber-400 font-bold tracking-widest mb-4 border-b border-slate-800 pb-2">COLUMN MAPPING</h3>
+          <div className="grid grid-cols-[100px_1fr] gap-y-2 text-[10px] bg-slate-900/50 p-4 rounded-lg border border-slate-800">
+            {Object.entries(data.mapping).map(([k, v]) => (
+              <div key={k} className="contents">
+                <div className="text-slate-500 uppercase">{k}</div>
+                <div className="text-cyan-400 truncate" title={v as string}>{v}</div>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
 
-      <h3 style={{ color: "#fbbf24", marginTop: 24, marginBottom: 12 }}>Detected Phases</h3>
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {data.phases.map((p, i) => (
-          <div key={i} style={{ display: "flex", gap: 12, fontSize: 11, padding: "4px 8px", background: "#0a0e14", borderRadius: 3 }}>
-            <span style={{ color: "#9ca3af", minWidth: 60 }}>{formatTime(p.start)}–{formatTime(p.end)}</span>
-            <span style={{ color: "#fbbf24" }}>{p.label}</span>
+        <div>
+          <h3 className="text-amber-400 font-bold tracking-widest mb-4 border-b border-slate-800 pb-2">FLIGHT PHASES</h3>
+          <div className="flex flex-col gap-1.5">
+            {data.phases.map((p, i) => (
+              <div key={i} className="flex gap-4 text-[10px] p-2 bg-slate-900/50 rounded-md border border-slate-800">
+                <span className="text-slate-500 w-20">{formatTime(p.start)}–{formatTime(p.end)}</span>
+                <span className="text-amber-400 font-bold">{p.label}</span>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-
-      <h3 style={{ color: "#fbbf24", marginTop: 24, marginBottom: 12 }}>Detected Events</h3>
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {data.events.map((e) => (
-          <div key={e.id} style={{ display: "flex", gap: 12, fontSize: 11, padding: "4px 8px", background: "#0a0e14", borderRadius: 3 }}>
-            <span style={{ color: "#9ca3af", minWidth: 60 }}>{formatTime(e.t)}</span>
-            <span style={{ color: e.severity === "critical" ? "#ef4444" : e.severity === "warning" ? "#fbbf24" : "#3b82f6" }}>
-              [{e.severity.toUpperCase()}]
-            </span>
-            <span style={{ color: "#e5e7eb" }}>{e.label}</span>
-            {e.description && (
-              <span style={{ color: "#6b7280" }}>— {e.description}</span>
-            )}
-          </div>
-        ))}
+        </div>
       </div>
     </div>
   );
@@ -634,9 +407,9 @@ function ConfigView() {
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 2, padding: "6px 8px", background: "#0a0e14", borderRadius: 3 }}>
-      <div style={{ color: "#9ca3af", fontSize: 10 }}>{label}</div>
-      <div style={{ color: "#fbbf24" }}>{value}</div>
+    <div className="flex flex-col gap-1 p-3 bg-slate-900/50 rounded-lg border border-slate-800">
+      <div className="text-slate-500 text-[9px] uppercase font-bold tracking-wider">{label}</div>
+      <div className="text-slate-200 font-medium text-sm">{value}</div>
     </div>
   );
 }

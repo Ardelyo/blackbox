@@ -6,6 +6,8 @@ import { useFlightDataStore } from "@/store/flightDataStore";
 import { PHASE_COLORS } from "@/lib/simulation/phaseDetection";
 import type { EventSeverity } from "@/lib/types";
 
+import { Play, Pause, FastForward, Rewind, Repeat, SkipBack, StepBack, StepForward, SkipForward } from "lucide-react";
+
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
 
 const SEVERITY_COLOR: Record<EventSeverity, string> = {
@@ -76,101 +78,71 @@ export function TransportControls() {
 
   return (
     <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        padding: "6px 12px",
-        background: "#0a0e14",
-        borderTop: "1px solid #1f2937",
-        fontFamily: "monospace",
-        fontSize: 11,
-        color: "#e5e7eb",
-      }}
+      className="flex items-center gap-3 px-4 py-2 bg-slate-950 border-t border-slate-800 text-slate-200 font-mono text-xs z-20"
     >
       {/* Time display */}
-      <div style={{ minWidth: 100, color: "#fbbf24", fontSize: 13, fontWeight: "bold" }}>
-        {elapsedStr} <span style={{ color: "#6b7280", fontWeight: "normal" }}>/ {totalStr}</span>
-      </div>
-      {utcStr && (
-        <div style={{ color: "#9ca3af", fontSize: 10 }}>
-          UTC {utcStr}
+      <div className="min-w-[120px] flex flex-col justify-center">
+        <div className="text-amber-400 font-bold text-sm tracking-wider">
+          {elapsedStr} <span className="text-slate-600 font-medium text-xs">/ {totalStr}</span>
         </div>
-      )}
+        {utcStr && (
+          <div className="text-slate-500 text-[9px] tracking-widest mt-0.5">
+            UTC {utcStr}
+          </div>
+        )}
+      </div>
 
       {/* Transport buttons */}
-      <button
-        onClick={() => jumpEvent(-1)}
-        disabled={events.length === 0}
-        title="Previous event"
-        style={btnStyle}
-      >
-        ⏮
-      </button>
-      <button onClick={() => step(-1)} title="Step back 1s" style={btnStyle}>
-        ◀
-      </button>
-      <button
-        onClick={togglePlay}
-        disabled={!data}
-        title={isPlaying ? "Pause" : "Play"}
-        style={{ ...btnStyle, background: isPlaying ? "#fbbf24" : "#1f2937", color: isPlaying ? "#000" : "#fbbf24", borderColor: "#fbbf24", width: 36, height: 36, fontSize: 16 }}
-      >
-        {isPlaying ? "⏸" : "▶"}
-      </button>
-      <button onClick={() => step(1)} title="Step forward 1s" style={btnStyle}>
-        ▶
-      </button>
-      <button
-        onClick={() => jumpEvent(1)}
-        disabled={events.length === 0}
-        title="Next event"
-        style={btnStyle}
-      >
-        ⏭
-      </button>
+      <div className="flex items-center gap-1.5 bg-slate-900/50 p-1 rounded-lg border border-slate-800">
+        <button onClick={() => jumpEvent(-1)} disabled={events.length === 0} title="Previous event" className="transport-btn">
+          <SkipBack size={14} />
+        </button>
+        <button onClick={() => step(-1)} title="Step back 1s" className="transport-btn">
+          <StepBack size={14} />
+        </button>
+        <button
+          onClick={togglePlay}
+          disabled={!data}
+          title={isPlaying ? "Pause" : "Play"}
+          className={`flex items-center justify-center w-10 h-8 rounded-md transition-all border ${
+            isPlaying 
+              ? "bg-amber-400/20 text-amber-400 border-amber-400/50 shadow-inner" 
+              : "bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700"
+          }`}
+        >
+          {isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" className="ml-0.5" />}
+        </button>
+        <button onClick={() => step(1)} title="Step forward 1s" className="transport-btn">
+          <StepForward size={14} />
+        </button>
+        <button onClick={() => jumpEvent(1)} disabled={events.length === 0} title="Next event" className="transport-btn">
+          <SkipForward size={14} />
+        </button>
+      </div>
 
       {/* Scrubber */}
       <div
         ref={scrubberRef}
         onClick={handleScrub}
-        style={{
-          flex: 1,
-          position: "relative",
-          height: 32,
-          background: "#020617",
-          border: "1px solid #1f2937",
-          borderRadius: 4,
-          cursor: "pointer",
-          overflow: "hidden",
-        }}
+        className="flex-1 relative h-8 bg-slate-900 border border-slate-800 rounded-md cursor-pointer overflow-hidden shadow-inner group"
       >
         {/* Phase bands */}
         {data?.phases.map((p, i) => (
           <div
             key={`ph-${i}`}
+            className="absolute top-0 bottom-0 opacity-20 border-r border-black/20"
             style={{
-              position: "absolute",
               left: `${(p.start / duration) * 100}%`,
               width: `${((p.end - p.start) / duration) * 100}%`,
-              top: 0,
-              bottom: 0,
-              background: PHASE_COLORS[p.kind] + "33",
-              borderRight: `1px solid ${PHASE_COLORS[p.kind]}66`,
+              backgroundColor: PHASE_COLORS[p.kind],
             }}
           />
         ))}
 
         {/* Progress fill */}
         <div
-          style={{
-            position: "absolute",
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: `${progress * 100}%`,
-            background: "linear-gradient(90deg, rgba(251,191,36,0.2), rgba(251,191,36,0.4))",
-          }}
+          style={{ width: `${progress * 100}%` }}
+          className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-amber-500/10 to-amber-500/30 border-r border-amber-400/50"
         />
 
         {/* Event markers */}
@@ -183,54 +155,26 @@ export function TransportControls() {
               setCurrentTime(ev.t);
             }}
             style={{
-              position: "absolute",
               left: `${(ev.t / duration) * 100}%`,
-              top: 2,
-              bottom: 2,
-              width: 2,
-              background: SEVERITY_COLOR[ev.severity],
-              cursor: "pointer",
+              backgroundColor: SEVERITY_COLOR[ev.severity],
             }}
+            className="absolute top-1 bottom-1 w-[2px] cursor-pointer hover:w-1 hover:-ml-[1px] transition-all z-10"
           />
         ))}
 
         {/* Playhead */}
         <div
-          style={{
-            position: "absolute",
-            left: `${progress * 100}%`,
-            top: -2,
-            bottom: -2,
-            width: 2,
-            background: "#fbbf24",
-            boxShadow: "0 0 4px #fbbf24",
-          }}
+          style={{ left: `${progress * 100}%` }}
+          className="absolute top-0 bottom-0 w-[1px] bg-amber-400 shadow-[0_0_8px_#fbbf24] z-20 pointer-events-none"
         >
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              left: -5,
-              width: 12,
-              height: 12,
-              background: "#fbbf24",
-              borderRadius: "50%",
-            }}
-          />
+          <div className="absolute -top-1 -left-1.5 w-3 h-3 bg-amber-400 rounded-full shadow-[0_0_8px_#fbbf24] group-hover:scale-110 transition-transform" />
         </div>
 
         {/* Active phase label */}
         {activePhase && (
           <div
-            style={{
-              position: "absolute",
-              top: 2,
-              left: 4,
-              fontSize: 9,
-              color: PHASE_COLORS[activePhase.kind],
-              textShadow: "0 0 4px rgba(0,0,0,0.9)",
-              pointerEvents: "none",
-            }}
+            className="absolute top-1.5 left-2 text-[9px] font-bold tracking-widest drop-shadow-[0_1px_2px_rgba(0,0,0,1)] pointer-events-none z-30"
+            style={{ color: PHASE_COLORS[activePhase.kind] }}
           >
             {activePhase.label.toUpperCase()}
           </div>
@@ -238,21 +182,16 @@ export function TransportControls() {
       </div>
 
       {/* Speed selector */}
-      <div style={{ display: "flex", gap: 2, alignItems: "center" }}>
+      <div className="flex items-center bg-slate-900/50 p-1 rounded-lg border border-slate-800">
         {SPEEDS.map((s) => (
           <button
             key={s}
             onClick={() => setPlaybackSpeed(s)}
-            style={{
-              padding: "4px 6px",
-              fontSize: 10,
-              background: playbackSpeed === s ? "#fbbf24" : "#1f2937",
-              color: playbackSpeed === s ? "#000" : "#9ca3af",
-              border: "1px solid #374151",
-              borderRadius: 3,
-              cursor: "pointer",
-              fontFamily: "monospace",
-            }}
+            className={`px-2 py-1 rounded text-[10px] font-bold transition-all ${
+              playbackSpeed === s 
+                ? "bg-slate-700 text-amber-400 shadow-inner" 
+                : "text-slate-500 hover:text-slate-300 hover:bg-slate-800"
+            }`}
           >
             {s}x
           </button>
@@ -262,32 +201,41 @@ export function TransportControls() {
       {/* Loop toggle */}
       <button
         onClick={() => setLoop(!loop)}
-        title="Loop"
-        style={{
-          ...btnStyle,
-          background: loop ? "#10b981" : "#1f2937",
-          color: loop ? "#000" : "#9ca3af",
-          borderColor: loop ? "#10b981" : "#374151",
-        }}
+        title="Loop playback"
+        className={`flex items-center justify-center w-8 h-8 rounded-md transition-all border ${
+          loop
+            ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30 shadow-inner"
+            : "bg-slate-900/50 text-slate-500 border-slate-800 hover:bg-slate-800 hover:text-slate-300"
+        }`}
       >
-        ↻
+        <Repeat size={14} />
       </button>
+
+      {/* Internal CSS for simple transport buttons */}
+      <style dangerouslySetInnerHTML={{__html: `
+        .transport-btn {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          border-radius: 4px;
+          color: #9ca3af;
+          background: transparent;
+          transition: all 0.15s;
+        }
+        .transport-btn:hover:not(:disabled) {
+          color: #f3f4f6;
+          background: #1e293b;
+        }
+        .transport-btn:disabled {
+          opacity: 0.3;
+          cursor: not-allowed;
+        }
+      `}} />
     </div>
   );
 }
-
-const btnStyle: React.CSSProperties = {
-  padding: "4px 8px",
-  background: "#1f2937",
-  color: "#e5e7eb",
-  border: "1px solid #374151",
-  borderRadius: 3,
-  cursor: "pointer",
-  fontFamily: "monospace",
-  fontSize: 12,
-  minWidth: 28,
-  height: 28,
-};
 
 function formatTime(seconds: number): string {
   const h = Math.floor(seconds / 3600);
