@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useRef, Suspense } from "react";
+import { useMemo, useState, useRef, useEffect, Suspense, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useFlightDataStore } from "@/store/flightDataStore";
 import { usePlaybackStore } from "@/store/playbackStore";
@@ -29,8 +29,7 @@ import {
   Maximize,
   Minimize,
   SlidersHorizontal,
-  ChevronDown,
-  ChevronUp
+  Download
 } from "lucide-react";
 
 // Dynamically import the Three.js scene so it only loads client-side
@@ -66,19 +65,64 @@ export function SimulationView() {
   const setShowEngineTrail = usePlaybackStore((s) => s.setShowEngineTrail);
   const timeOfDay = usePlaybackStore((s) => s.timeOfDay);
   const setTimeOfDay = usePlaybackStore((s) => s.setTimeOfDay);
+  const togglePlay = usePlaybackStore((s) => s.togglePlay);
+  const setCurrentTime = usePlaybackStore((s) => s.setCurrentTime);
+  const currentTime = usePlaybackStore((s) => s.currentTime);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showVisSettings, setShowVisSettings] = useState(false);
+  const [showMinimap, setShowMinimap] = useState(true);
 
-  const toggleFullscreen = () => {
+  const toggleFullscreen = useCallback(() => {
     if (!containerRef.current) return;
     if (!document.fullscreenElement) {
       containerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(console.warn);
     } else {
       document.exitFullscreen().then(() => setIsFullscreen(false)).catch(console.warn);
     }
-  };
+  }, []);
+
+  // Keyboard Shortcuts (Space=Play/Pause, Left/Right=Seek, 1-4=Camera, F=Fullscreen)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.code === "ArrowLeft") {
+        e.preventDefault();
+        setCurrentTime(Math.max(0, currentTime - 5));
+      } else if (e.code === "ArrowRight") {
+        e.preventDefault();
+        setCurrentTime(Math.min(data?.duration ?? 0, currentTime + 5));
+      } else if (e.key === "1") {
+        setCameraMode("chase");
+      } else if (e.key === "2") {
+        setCameraMode("cockpit");
+      } else if (e.key === "3") {
+        setCameraMode("cinematic");
+      } else if (e.key === "4") {
+        setCameraMode("orbit");
+      } else if (e.key === "f" || e.key === "F") {
+        toggleFullscreen();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [togglePlay, setCurrentTime, setCameraMode, toggleFullscreen, currentTime, data]);
+
+  // Export 3D Viewport Screenshot PNG
+  const exportSnapshot = useCallback(() => {
+    if (!containerRef.current) return;
+    const canvas = containerRef.current.querySelector("canvas");
+    if (!canvas) return;
+    const url = canvas.toDataURL("image/png");
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `flight-replay-snapshot-${Math.round(currentTime)}s.png`;
+    a.click();
+  }, [currentTime]);
 
   // Build local frame once per flight
   const frame = useMemo(() => {
@@ -113,8 +157,18 @@ export function SimulationView() {
           </div>
         </div>
 
-        {/* Panel Toggles */}
-        <div className="flex gap-2">
+        {/* Panel Toggles & Export */}
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={exportSnapshot}
+            title="Export 3D Snapshot (PNG)"
+            className="h-6 px-2 text-[10px] text-slate-400 hover:text-amber-400 hover:bg-slate-800 font-mono"
+          >
+            <Download size={12} className="mr-1" /> Snapshot
+          </Button>
+
           <PanelToggleBtn 
             active={showCockpit} 
             onClick={toggleCockpit} 
@@ -178,15 +232,34 @@ export function SimulationView() {
                   <CamBtn active={cameraMode === "tower"} onClick={() => setCameraMode("tower")} label="Tower" icon={<MapIcon size={14} />} />
                 </div>
 
-                {/* Settings & Visualization Toggles (Top Right) */}
+                {/* Settings & Minimap PIP Overlay (Top Right) */}
                 <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2">
-                  <button
-                    onClick={() => setShowVisSettings(!showVisSettings)}
-                    className="flex items-center justify-center w-8 h-8 rounded-lg bg-black/50 backdrop-blur-md border border-white/10 text-slate-300 hover:text-white hover:bg-black/70 transition-all shadow-lg"
-                    title="Visualization Settings"
-                  >
-                    <SlidersHorizontal size={14} />
-                  </button>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setShowMinimap(!showMinimap)}
+                      className={`flex items-center justify-center w-8 h-8 rounded-lg backdrop-blur-md border transition-all shadow-lg ${
+                        showMinimap ? "bg-amber-500/20 border-amber-500/50 text-amber-400" : "bg-black/50 border-white/10 text-slate-300 hover:text-white"
+                      }`}
+                      title="Toggle Minimap Overlay"
+                    >
+                      <MapIcon size={14} />
+                    </button>
+
+                    <button
+                      onClick={() => setShowVisSettings(!showVisSettings)}
+                      className="flex items-center justify-center w-8 h-8 rounded-lg bg-black/50 backdrop-blur-md border border-white/10 text-slate-300 hover:text-white hover:bg-black/70 transition-all shadow-lg"
+                      title="Visualization Settings"
+                    >
+                      <SlidersHorizontal size={14} />
+                    </button>
+                  </div>
+
+                  {/* Minimap PIP Box */}
+                  {showMinimap && (
+                    <div className="w-[180px] h-[180px] rounded-xl bg-black/80 backdrop-blur-xl border border-white/15 overflow-hidden shadow-2xl">
+                      <TopDownMap samples={data.samples} phases={data.phases} frame={frame} />
+                    </div>
+                  )}
 
                   {/* Expanding Settings Panel */}
                   <div className={`transition-all duration-200 origin-top-right overflow-hidden ${

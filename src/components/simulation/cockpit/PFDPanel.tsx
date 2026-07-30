@@ -11,10 +11,7 @@ import { useFlightDataStore } from "@/store/flightDataStore";
 import { interpolateSample } from "@/lib/simulation/interpolation";
 
 /**
- * Primary Flight Display (PFD) panel.
- *
- * Subscribes to playback currentTime and re-evaluates the interpolated sample
- * on every render. All instruments share the same sample — no drift.
+ * Primary Flight Display (PFD) panel with Flight Mode Annunciator (FMA) & VSI.
  */
 export function PFDPanel() {
   const currentTime = usePlaybackStore((s) => s.currentTime);
@@ -41,6 +38,10 @@ export function PFDPanel() {
     ? "AIR"
     : "GND";
 
+  const vsValue = !isNaN(sample.vs) ? sample.vs : 0;
+  // VSI scale position (-6000 to +6000 fpm mapped to -80px to +80px)
+  const vsiOffset = Math.max(-80, Math.min(80, (vsValue / 6000) * 80));
+
   return (
     <div
       style={{
@@ -52,8 +53,33 @@ export function PFDPanel() {
         borderRadius: 6,
       }}
     >
-      {/* Top row: airspeed | ADI | altitude */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}>
+      {/* Flight Mode Annunciator (FMA) Banner */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr",
+          gap: 2,
+          background: "#020617",
+          border: "1px solid #1f2937",
+          borderRadius: 4,
+          padding: "4px 2px",
+          fontFamily: "monospace",
+          fontSize: 9,
+          fontWeight: "bold",
+          textAlign: "center",
+        }}
+      >
+        <div style={{ color: "#34d399" }}>AP1</div>
+        <div style={{ color: "#34d399" }}>FD1</div>
+        <div style={{ color: "#34d399" }}>A/THR</div>
+        <div style={{ color: "#38bdf8" }}>NAV</div>
+        <div style={{ color: "#fbbf24" }}>
+          {sample.alt > 25000 ? "ALT CRZ" : sample.vs > 200 ? "CLB" : sample.vs < -200 ? "DES" : "ALT"}
+        </div>
+      </div>
+
+      {/* Top row: airspeed | ADI | altitude | VSI */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
         <TapeGauge
           value={sample.ias}
           range={80}
@@ -65,7 +91,7 @@ export function PFDPanel() {
           alignRight={false}
           redZone={{ min: 360, max: 460 }}
         />
-        <AttitudeIndicator pitch={sample.pitch} roll={sample.roll} size={220} />
+        <AttitudeIndicator pitch={sample.pitch} roll={sample.roll} size={190} />
         <TapeGauge
           value={sample.alt}
           range={500}
@@ -77,10 +103,50 @@ export function PFDPanel() {
           alignRight={true}
           trend={sample.vs}
         />
+
+        {/* VSI (Vertical Speed Indicator Tape) */}
+        <div
+          style={{
+            width: 24,
+            height: 260,
+            background: "#020617",
+            border: "1px solid #1f2937",
+            borderRadius: 4,
+            position: "relative",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: 8,
+            color: "#6b7280",
+          }}
+        >
+          <div style={{ position: "absolute", top: 2, fontSize: 8, color: "#9ca3af" }}>VSI</div>
+          <div style={{ position: "absolute", top: 20 }}>+6</div>
+          <div style={{ position: "absolute", top: 60 }}>+2</div>
+          <div style={{ position: "absolute", top: 125, color: "#e5e7eb", fontWeight: "bold" }}>0</div>
+          <div style={{ position: "absolute", bottom: 60 }}>-2</div>
+          <div style={{ position: "absolute", bottom: 20 }}>-6</div>
+
+          {/* VSI Pointer */}
+          <div
+            style={{
+              position: "absolute",
+              top: 130 - vsiOffset - 6,
+              left: 2,
+              width: 0,
+              height: 0,
+              borderTop: "6px solid transparent",
+              borderBottom: "6px solid transparent",
+              borderRight: "12px solid #34d399",
+              transition: "top 0.1s",
+            }}
+          />
+        </div>
       </div>
 
       {/* Heading compass */}
-      <HeadingCompass heading={sample.heading} size={300} />
+      <HeadingCompass heading={sample.heading} size={280} />
 
       {/* Engine N1 gauges */}
       <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
@@ -92,7 +158,7 @@ export function PFDPanel() {
           unit="%"
           redline={100}
           color="#00ff88"
-          size={120}
+          size={110}
         />
         <ArcGauge
           value={sample.n1_2}
@@ -102,7 +168,7 @@ export function PFDPanel() {
           unit="%"
           redline={100}
           color="#00ff88"
-          size={120}
+          size={110}
         />
       </div>
 

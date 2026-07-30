@@ -176,6 +176,12 @@ export function AttitudeIndicator({ pitch, roll, size = 220 }: AttitudeIndicator
           <circle cx={cx} cy={cy} r={3} fill="#fbbf24" />
         </g>
 
+        {/* Flight Director (FD) Magenta Bars */}
+        <g opacity={0.85}>
+          <line x1={cx - 35} y1={cy - 2} x2={cx + 35} y2={cy - 2} stroke="#ec4899" strokeWidth={2.5} />
+          <line x1={cx} y1={cy - 35} x2={cx} y2={cy + 35} stroke="#ec4899" strokeWidth={2.5} />
+        </g>
+
         {/* Bezel circle */}
         <circle
           cx={cx}
