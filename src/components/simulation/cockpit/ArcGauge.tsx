@@ -54,7 +54,7 @@ export function ArcGauge({
   const needleEnd = polarToCartesian(cx, cy, r - 4, angle);
 
   // Tick marks
-  const ticks = [];
+  const ticks: React.ReactNode[] = [];
   for (let i = 0; i <= 10; i++) {
     const tickAngle = -90 + (i / 10) * 180;
     const tickRatio = i / 10;

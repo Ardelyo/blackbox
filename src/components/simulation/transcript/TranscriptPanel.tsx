@@ -74,7 +74,7 @@ export function TranscriptPanel() {
     <div style={{ height: "100%", display: "flex", flexDirection: "column", fontFamily: "monospace", fontSize: 11 }}>
       {/* Search & Filter Header */}
       <div style={{ padding: 6, background: "#090d16", borderBottom: "1px solid #1f2937", display: "flex", flexDirection: "column", gap: 6 }}>
-        <div style={{ display: "flex", itemsCenter: "center", gap: 6, background: "#020617", border: "1px solid #1f2937", borderRadius: 4, padding: "2px 6px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#020617", border: "1px solid #1f2937", borderRadius: 4, padding: "2px 6px" }}>
           <Search size={12} style={{ color: "#64748b" }} />
           <input
             type="text"
@@ -187,7 +187,7 @@ export function CaptionOverlay() {
   const currentTime = usePlaybackStore((s) => s.currentTime);
 
   const active = useMemo(() => {
-    let entry = null;
+    let entry: any = null;
     for (const e of transcript) {
       if (e.startTime <= currentTime) {
         if (e.endTime !== undefined) {

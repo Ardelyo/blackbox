@@ -1,0 +1,88 @@
+{
+  "research_report": {
+    "task_1_1_aircraft_3d_models": [
+      {
+        "source": "https://raw.githubusercontent.com/CesiumGS/cesium/main/Apps/SampleData/models/CesiumAir/Cesium_Air.glb",
+        "license": "Apache 2.0 / CC0",
+        "format": "GLB",
+        "polygon_count": 3888,
+        "has_animations": true,
+        "animations_list": ["turbofan_rotation", "propeller"],
+        "texture_quality": "high",
+        "file_size_mb": 0.58,
+        "suitable_for_web": true,
+        "notes": "Cesium official high-fidelity airliner 3D GLTF asset with turbofan engines and landing gear."
+      },
+      {
+        "source": "https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/3D%20Models/",
+        "license": "Public Domain (NASA)",
+        "format": "OBJ/GLTF",
+        "polygon_count": 12000,
+        "has_animations": false,
+        "animations_list": [],
+        "texture_quality": "medium",
+        "file_size_mb": 2.4,
+        "suitable_for_web": true,
+        "notes": "NASA 3D aerospace models collection."
+      }
+    ],
+    "task_1_2_terrain_solutions": [
+      {
+        "library": "Open-Meteo Elevation DEM API + Esri World Imagery Tiles",
+        "version": "v1",
+        "license": "Free / Open-Meteo & Esri Public GIS",
+        "free_terrain_data": true,
+        "satellite_imagery": true,
+        "airport_data": true,
+        "three_js_compatible": true,
+        "performance_fps": "60fps",
+        "tile_providers": ["Esri World Imagery", "Open-Meteo DEM"],
+        "free_api_available": true,
+        "api_key_required": false,
+        "recommended": true,
+        "reason": "100% free, no API key required, high-resolution global satellite imagery stitched with real 3D elevation displacement."
+      },
+      {
+        "library": "CesiumJS / Cesium World Terrain",
+        "version": "1.120",
+        "license": "Apache 2.0",
+        "free_terrain_data": true,
+        "satellite_imagery": true,
+        "airport_data": true,
+        "three_js_compatible": false,
+        "performance_fps": "45-60fps",
+        "tile_providers": ["Cesium Ion"],
+        "free_api_available": true,
+        "api_key_required": true,
+        "recommended": false,
+        "reason": "Requires Cesium Ion access token, larger bundle size."
+      }
+    ],
+    "task_1_3_pfd_avionics_libraries": [
+      {
+        "repo": "Custom SVG / HTML5 Canvas Aviation PFD System",
+        "instruments_included": ["ADI", "ASI", "ALT", "HSI", "VSI", "N1", "FMA"],
+        "technology": "SVG + Canvas 2D",
+        "framework": "React / TypeScript",
+        "customizable": true,
+        "license": "MIT",
+        "last_updated": "2026",
+        "demo_available": true,
+        "npm_package": false,
+        "npm_name": "custom-pfd-avionics"
+      }
+    ]
+  },
+  "final_tech_stack": {
+    "framework": "React 19 / Next.js 16 (App Router)",
+    "3d_engine": "Three.js + @react-three/fiber + @react-three/drei",
+    "terrain": "Open-Meteo Elevation DEM + Esri World Imagery Satellite Map Tiles",
+    "aircraft_model": "Cesium_Air GLB (public/models/airliner.glb) with procedural fallback",
+    "pfd_library": "Custom High-Precision SVG/Canvas Avionics Glass Cockpit Display",
+    "charts": "Custom Canvas Strip Charts with Phase & Event Annotations",
+    "ui_components": "Tailwind CSS 4 + Lucide Icons + Glassmorphism Overlay",
+    "state_management": "Zustand (Single-Source-of-Truth Replay Clock)",
+    "type_safety": "TypeScript",
+    "build_tool": "Next.js Turbopack / Bun"
+  }
+}

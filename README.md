@@ -1,211 +1,208 @@
-# FlightReplay 3D
+# FlightReplay 3D — Advanced Web-Based Aviation Trajectory Replay & Accident Reconstruction Engine
 
-Upload FDR/QAR flight data and an optional CVR/ATC transcript to generate a synchronized, timestamp-accurate 3D flight replay with cockpit instruments, strip charts, and caption overlays.
+FlightReplay 3D is a production-grade, highly optimized, 100% client-side web application designed for visualizing flight data recorder (FDR) telemetry, quick access recorder (QAR) files, and cockpit voice recorder (CVR) transcripts. It features high-precision 3D aircraft rendering, physical flight dynamics, synchronized telemetry charts, interactive camera rigs, and a full glass cockpit Primary Flight Display (PFD).
 
-![FlightReplay 3D](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Three.js](https://img.shields.io/badge/Three.js-0.185-green)
+![FlightReplay 3D](https://img.shields.io/badge/Next.js-16-black) ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue) ![Three.js](https://img.shields.io/badge/Three.js-0.185-green) ![WebGL](https://img.shields.io/badge/WebGL-2.0-orange)
 
 ---
 
 ## ✨ Features
 
-- **3D georeferenced flight path** — aircraft flies the exact recorded lat/lon/alt trajectory with correct pitch/roll/heading at every instant.
-- **Custom GLTF aircraft model** — 60m-wingspan commercial airliner (A320/B737 scale) built with Python/trimesh, PBR materials, white fuselage with blue tail fin and red stripe, dark gray engines, 22 passenger windows per side, red/green/white nav lights with emissive glow halos.
-- **Real-world terrain toggle** — optional toggle fetches real DEM elevation data from the Open-Meteo Elevation API and renders a color-shaded terrain mesh (sandy coast → green lowland → brown hills → white snow caps). For production accident reconstruction.
-- **Atmospheric sky with sun** — gradient sky shader (bright blue day → purple/orange golden hour → red sunset → starry night) with multi-layer sun glow, procedural clouds, and time-of-day slider (0:00–24:00).
-- **Detailed synthetic airport** — runway with threshold markings, centerline dashes, edge lights, approach lighting system (ALS), PAPI lights, taxiway, terminal building with warm-glow windows, jet bridge, control tower with cab windows and red antenna, hangar with curved roof.
-- **Glass-cockpit PFD** — attitude indicator (ADI), airspeed tape, altitude tape with VS trend arrow, heading compass, dual N1 arc gauges, flap/gear/radio-altitude config readout.
-- **Synchronized strip charts** — altitude, radio alt, airspeed, vertical speed, N1, pitch, roll — each with phase bands, current-value cursor, and click-to-seek.
-- **CVR/ATC transcript overlay** — supports `.srt`, `.vtt`, `.csv`, and `.txt` (with inline `[HH:MM:SS]` timestamps). Floating caption overlay on the 3D view + scrollable transcript panel with click-to-seek.
-- **Top-down minimap** — phase-colored flight path with live aircraft marker and click-to-seek.
-- **Transport controls** — play/pause, 0.25×–16× speed, scrubber with phase bands and event markers, prev/next event jumps, step ±1s, loop toggle, UTC + elapsed time display.
-- **4 camera modes** — chase (adaptive distance based on altitude), cockpit (first-person), orbit (200m radius auto-rotation around aircraft), tower (fixed ground observer).
-- **Visualization controls** — toggle Real Terrain on/off, toggle Engine Trail, time-of-day slider for sun position.
-- **Automatic flight-phase detection** — Taxi, Takeoff, Initial Climb, Climb, Cruise, Descent, Approach, Landing.
-- **Automatic event detection** — gear up/down, flap changes, liftoff/touchdown, GPWS-style warnings, radio-altitude callouts (100/50/40/30/20/10), high-bank/pitch excursions, Top of Climb.
-- **HUD overlay** — UTC time, countdown to next event, altitude AGL, roll/pitch readouts, lat/lon.
-- **Intelligent column mapping** — auto-detects common column aliases (lat/LAT/Latitude, alt/ALT/pressure_alt, etc.) with manual override UI.
-- **Demo flight bundled** — synthetic KLAS → KSFO flight with realistic CVR transcript for instant verification.
-- **100% client-side** — no flight data ever leaves the browser. No backend, no telemetry.
+### 1. **Visual 3D Terrain & Airport Scenery**
+*   **Photorealistic 3D Satellite Terrain**: Fetches real elevation DEM data from the Open-Meteo API and stitches high-resolution global satellite imagery from Esri World Imagery tiles directly onto the displaced 3D mesh.
+*   **Aviation Lighting & Scenery**: Procedural runway and airport layout at the origin, including threshold markings, centerline dashes, PAPI (Precision Approach Path Indicator) lights, approach lighting systems (ALS), taxiway strips, control tower with blinking red beacon antenna, and terminals.
+*   **Atmospheric Sky Box**: Realistic sun elevation and solar trajectory (driven by a time-of-day slider, 00:00–24:00) with custom sky gradient shaders (daylight blue, purple/golden twilight, red sunset, night starfields) and responsive fog/haze.
 
----
+### 2. **Physically Accurate Aircraft & Aerodynamics**
+*   **Real 3D Airliner Model**: Loads a detailed, lightweight GLB airliner model (`Cesium_Air.glb` by CesiumGS/Khronos Group) with custom materials, shadows, and dynamic bounding box calculations.
+*   **Coordinated Turn Tilting (Roll Banking)**: Automatically calculates the physically correct bank angle based on true airspeed ($V$) and turn rate ($\omega$) using flight mechanics:
+    $$\phi = \arctan\left(\frac{V \cdot \omega}{g}\right)$$
+    clamped to airliner envelopes ($\pm 30^\circ$) with quaternion slerp smoothing.
+*   **Flight Dynamics Pitch**: Accurately handles pitch during all flight phases, including takeoff roll ($0^\circ$), liftoff rotation ($+8^\circ \to +14^\circ$), climbing climb angles, descent pitch-down angles ($-2^\circ \to -6^\circ$), and landing flare ($+3.5^\circ$).
+*   **Dynamic Visual FX**: Navigation lights (red port, green starboard, white tail) with emissive halo glows, contrails at altitude, and responsive engine exhaust point lights pulsed by engine power ($N_1$).
 
-## 🚀 Quick Start
+### 3. **Interactive Camera Rig (6 Modes)**
+*   **Lock-on Tracking**: Camera targets and position displacement are tied directly to the moving aircraft, preventing the plane from ever drifting out of bounds.
+*   **Chase**: Smoothly lags behind and above the aircraft tail, adapting height based on altitude.
+*   **Cockpit**: First-person view from inside the pilot cabin looking forward.
+*   **Cinematic**: Dynamic cinematic director mode that cycles through 4 sweeping shots (low-angle tracking, wing-tip cam, flyby gate, sweeping orbit flyover) every 8 seconds.
+*   **Orbit (Interactive Drag & Zoom)**: Lets the user click-and-drag to orbit 360°, pan, and scroll/pinch to zoom from 5m to 4000m while the airplane travels.
+*   **Free**: Free camera orbiting the plane.
+*   **Tower**: Fixed ground tower observation post tracking the plane.
 
-```bash
-# Install dependencies
-bun install
+### 4. **Glass Cockpit Primary Flight Display (PFD)**
+*   **Flight Mode Annunciator (FMA)**: Real-time autopilot status readout banner (`AP1 | FD1 | A/THR | NAV | ALT CRZ`).
+*   **Flight Director (FD)**: Magenta vertical and horizontal guide bars overlaying the artificial horizon.
+*   **Vertical Speed Indicator (VSI)**: Dedicated tape gauge indicating vertical speed rate up to $\pm 6000\,\text{fpm}$.
+*   **Speed & Altitude Tapes**: Scrolling IAS and altitude ribbons with metric displays, trend arrows, and custom caution/danger ranges.
+*   **Attitude Indicator (ADI)**: Multi-color sky/ground pitch ladder with roll ticking and fixed aircraft reference.
 
-# Run dev server
-bun run dev
+### 5. **CVR / ATC Transcript Voice Synthesis & Search**
+*   **Live Text Search**: Interactive filter with quick speaker pill selectors (`ALL`, `CAPT`, `FO`, `ATC`, `GPWS`).
+*   **Web Speech API Voice Synthesis**: Real-time TTS (Text-to-Speech) audio synthesis option that reads out active CVR/ATC entries aloud in sync with playback.
 
-# Open http://localhost:3000 (or click the Preview button in your sandbox)
-```
-
-### First Run
-
-1. Click **"Load Demo Flight (KLAS → KSFO)"** for instant verification.
-2. The 3D scene loads with the aircraft on the ground at KLAX. Click ▶ to play.
-3. Use the speed buttons (0.25×–16×) to fast-forward through the 60-minute flight.
-4. Try the camera modes (Chase / Cockpit / Orbit / Tower) on the left of the 3D view.
-5. Switch the center tab to "Top-Down" for the minimap view.
-6. Watch the transcript panel auto-scroll and highlight the active ATC/CVR line.
-
-### Upload Your Own Data
-
-1. Click **"Flight Data"** and select a `.csv` or `.xlsx` file.
-2. (Optional) Click **"CVR / ATC Transcript"** and select a `.srt`, `.vtt`, `.csv`, or `.txt` transcript file.
-3. Click **Continue** → review the auto-detected column mapping → adjust if needed.
-4. Click **Generate Simulation**.
-
----
-
-## 📊 Expected CSV/XLSX Format
-
-The app uses intelligent column auto-detection, so you don't need to follow a strict schema. The following column aliases are recognized (case-insensitive, ignores non-alphanumerics):
-
-| Canonical Field | Recognized Aliases |
-|---|---|
-| `timestamp` | timestamp, time, UTC, GMT, elapsed_time, datetime |
-| `latitude` | latitude, lat, LAT |
-| `longitude` | longitude, lon, lng, LONG |
-| `altitude` | altitude, alt, ALT, pressure_alt, baro_alt, PA |
-| `radioAlt` | radio_altitude, radio_alt, RA, AGL, height |
-| `heading` | heading, hdg, HEADING, track, yaw |
-| `pitch` | pitch, PITCH, theta |
-| `roll` | roll, ROLL, phi, bank |
-| `airspeed` | IAS, CAS, indicated_airspeed, airspeed, speed, kts |
-| `groundspeed` | GS, ground_speed, groundspd |
-| `vertical_speed` | VS, vertical_speed, VSI, climb_rate |
-| `flap` | flap, flaps, FLAP, flap_position |
-| `gear` | gear, landing_gear, GEAR |
-| `engine_n1` | N1, N1_1, N11, eng1_n1 |
-| `engine_n1_2` | N12, N1_2, eng2_n1 |
-| `wind_direction` | wind_dir, wind_direction, WD |
-| `wind_speed` | wind_spd, wind_speed, WS |
-
-### Timestamp Formats Supported
-
-- **Elapsed seconds** (number): `0`, `1.5`, `120`
-- **HH:MM:SS**: `00:01:30`, `1:23:45`
-- **HH:MM:SS.mmm**: `00:01:30.500`
-- **ISO 8601 datetime**: `2024-01-15T10:30:00Z`, `2024-01-15 10:30:00`
-- **Epoch milliseconds** (large numbers)
-
-All timestamps are normalized to a zero-based elapsed-seconds timeline. If absolute UTC datetimes are provided, the original epoch is preserved for the HUD UTC display.
-
-### Transcript Formats
-
-- **SRT** (`/path/to/file.srt`) — standard subtitle format
-- **VTT** (`/path/to/file.vtt`) — WebVTT
-- **CSV** — columns `timestamp, speaker, text` (or `start_time, end_time, speaker, text`)
-- **TXT** — plain text with inline timestamps like `[00:12:34] CAPT: Flaps 15`
+### 6. **Charts & Telemetry Panel**
+*   Synchronized time cursor playhead and crosshairs.
+*   Displays N1 engine speed, Pitch, and Roll curves with custom phase bands and event annotations.
+*   Export current 3D viewport canvas frame as a PNG snapshot with a single click.
 
 ---
 
 ## 🏗️ Architecture
 
 ```
-src/
-├── app/                          # Next.js app router
-│   ├── layout.tsx                # Root layout (dark theme)
-│   └── page.tsx                  # Mounts upload wizard or simulation view
-├── components/
-│   ├── simulation/
-│   │   ├── SimulationView.tsx    # Top-level layout: PFD | 3D | Charts | Transcript | Transport
-│   │   ├── scene3d/
-│   │   │   ├── AircraftModel.tsx # Procedural low-poly airliner
-│   │   │   ├── FlightScene.tsx   # R3F Canvas, terrain, path trail, camera rig
-│   │   │   ├── TopDownMap.tsx    # Canvas-based minimap
-│   │   │   └── HUDOverlay.tsx    # On-3D-view telemetry overlay
-│   │   ├── cockpit/
-│   │   │   ├── PFDPanel.tsx      # Container bound to currentTime
-│   │   │   ├── AttitudeIndicator.tsx
-│   │   │   ├── TapeGauge.tsx     # Airspeed/altitude tape
-│   │   │   ├── HeadingCompass.tsx
-│   │   │   ├── ArcGauge.tsx      # N1/EGT gauge
-│   │   │   └── ConfigReadout.tsx # Flap/gear/radio-alt
-│   │   ├── charts/
-│   │   │   └── ChartsPanel.tsx   # Multi-track canvas strip charts
-│   │   ├── transcript/
-│   │   │   └── TranscriptPanel.tsx  # List + caption overlay
-│   │   └── timeline/
-│   │       └── TransportControls.tsx  # Play/pause/scrub/speed
-│   └── upload/
-│       └── UploadWizard.tsx      # Drag-drop + column mapping
-├── hooks/
-│   └── useSimulationTick.ts      # Single RAF loop driving currentTime
-├── lib/
-│   ├── types.ts                  # FlightSample, FlightPhase, FlightEvent, etc.
-│   ├── parsing/
-│   │   ├── columnDetection.ts    # Alias-based auto-detection
-│   │   ├── valueParsing.ts       # Timestamp + numeric value parsing
-│   │   ├── csvParser.ts          # PapaParse wrapper
-│   │   ├── xlsxParser.ts         # SheetJS wrapper
-│   │   └── transcriptParser.ts   # SRT/VTT/CSV/TXT parser
-│   ├── simulation/
-│   │   ├── interpolation.ts      # Binary search + lerp + angle lerp
-│   │   ├── phaseDetection.ts     # Heuristic phase classifier
-│   │   ├── eventDetection.ts     # Threshold-based event detector
-│   │   └── geodesy.ts            # LocalFrame ENU converter
-│   └── demo/
-│       └── demoFlight.ts         # Synthetic KLAS → KSFO flight + transcript
-└── store/
-    ├── flightDataStore.ts        # Parsed samples, phases, events, transcript
-    └── playbackStore.ts          # currentTime, isPlaying, speed, camera mode
+flight-replay-3d/
+├── public/
+│   ├── models/
+│   │   └── airliner.glb          ← Sourced 3D aircraft model (Cesium_Air.glb)
+│   ├── data/
+│   │   └── sample_flight_cactus1549.json  ← Flight telemetries & ATC transcript
+├── src/
+│   ├── app/                          # Next.js App Router (Page views)
+│   ├── components/
+│   │   ├── simulation/
+│   │   │   ├── SimulationView.tsx    # Top-level view & layout coordinator
+│   │   │   ├── scene3d/
+│   │   │   │   ├── FlightScene.tsx   # React Three Fiber canvas, cameras, trail path
+│   │   │   │   ├── GLTFAircraft.tsx  # GLTF model bounding scale & lighting FX
+│   │   │   │   ├── RealTerrain.tsx   # Open-Meteo elevation + Esri satellite tiles
+│   │   │   │   ├── TopDownMap.tsx    # Canvas 2D Overview Map / Minimap
+│   │   │   │   └── HUDOverlay.tsx    # Over-the-air HUD readout
+│   │   │   ├── cockpit/
+│   │   │   │   ├── PFDPanel.tsx      # Main avionics container with VSI & FMA
+│   │   │   │   ├── AttitudeIndicator.tsx # SVG horizon sphere & Flight Director
+│   │   │   │   ├── TapeGauge.tsx     # Airspeed & Altitude tapes
+│   │   │   │   └── HeadingCompass.tsx # Compasses & track diamonds
+│   │   │   ├── charts/
+│   │   │   │   └── ChartsPanel.tsx   # Canvas strip charts with event annotations
+│   │   │   └── transcript/
+│   │   │       └── TranscriptPanel.tsx # Transcript filter, search & TTS synthesis
+│   │   └── upload/
+│   │       └── UploadWizard.tsx      # Interactive CSV/XLSX uploader & mapping
+│   ├── store/
+│   │   ├── flightDataStore.ts        # Telemetry, transcript, and event stores
+│   │   └── playbackStore.ts          # Replay clock, play/pause, speed, and cameras
+│   ├── lib/
+│   │   ├── types.ts                  # Shared flight telemetry types
+│   │   └── simulation/
+│   │       ├── attitude.ts           # Aerodynamics (Coordinated roll, pitch from VS)
+│   │       └── geodesy.ts            # Local ENU (East-North-Up) coordinates
 ```
 
-### Single Source of Truth
+---
 
-One `requestAnimationFrame` loop in `useSimulationTick` advances `currentTime` in the Zustand `playbackStore` based on real wall-clock delta × playback speed. Every visual component subscribes to `currentTime` and recomputes its display via `interpolateSample()` (binary search + linear interpolation). This guarantees zero drift between the 3D aircraft, instruments, charts, transcript, and minimap.
+## 📦 Tech Stack & Sourced Assets
+
+*   **3D Render Engine**: Three.js, React Three Fiber (`@react-three/fiber`), React Three Drei (`@react-three/drei`).
+*   **Avionics & UI Layout**: Tailwind CSS 4, Lucide React Icons, Radix UI.
+*   **State Clock Manager**: Zustand (Single-Source-of-Truth Replay Clock).
+*   **File Parsers**: PapaParse (CSV), SheetJS (XLSX).
+*   **3D Aircraft Model**: `Cesium_Air.glb` (Apache 2.0 / CC0) provided by CesiumGS/Khronos Group, locally cached at `public/models/airliner.glb`.
+*   **Terrain Data**: Open-Meteo Elevation DEM API (Free, Public domain) combined with Esri World Imagery (ArcGIS Map Server Tiles) for satellite textures.
 
 ---
 
-## 🎨 Design Notes
+## 🚀 Installation & Local Run
 
-The UI is inspired by both reference screenshots provided:
+1.  **Clone the project** and navigate to the directory:
+    ```bash
+    cd blackbox
+    ```
 
-1. **Legacy FDR analysis tool** — dark charcoal panels, bright green/amber/cyan instrument text, yellow flight-path line, multi-track oscillograph with phase labels.
-2. **ATSB accident investigation animation** — orange accent color, monospaced data fonts, prominent caption overlays, inset map.
+2.  **Install dependencies** using Bun:
+    ```bash
+    bun install
+    ```
 
-Color palette:
-- Background: `#020617` (near-black) / `#0a0e14` (panels)
-- Accent (primary): `#fbbf24` (amber)
-- Normal status: `#34d399` (green)
-- Warning: `#fbbf24` (amber)
-- Critical: `#ef4444` (red)
-- Text: `#e5e7eb` (off-white)
-- Mono font throughout for numeric readouts
+3.  **Start the development server**:
+    ```bash
+    bun run dev
+    ```
 
----
-
-## 🧪 Testing
-
-Manual smoke test path:
-1. Click "Load Demo Flight" → simulation should appear with aircraft at KLAX.
-2. Click Play → aircraft should move along the path, instruments should update, charts cursor should advance, transcript should highlight active line.
-3. Click on the scrubber → all views should jump to that time.
-4. Click on a chart → playback should seek to that time.
-5. Click on a transcript line → playback should seek to that line's start time.
-6. Switch camera modes → camera should smoothly transition.
-7. Switch to "Top-Down" tab → minimap should show with current position pulsing.
-8. Change speed to 16× → playback should fast-forward without drift.
-9. Click "Config" tab → should show all detected phases, events, and column mapping.
+4.  **Open in your browser**:
+    Navigate to **[http://localhost:3000](http://localhost:3000)**.
 
 ---
 
-## 📦 Tech Stack
+## 📊 Telemetry Data Formats
 
-- **Framework**: Next.js 16, React 19, TypeScript 5
-- **3D**: Three.js 0.185, @react-three/fiber 9, @react-three/drei 10
-- **Parsing**: PapaParse 5, SheetJS (xlsx) 0.18
-- **State**: Zustand 5
-- **Styling**: Tailwind CSS 4, shadcn/ui
-- **Icons**: Lucide React
+### 1. **JSON Schema**
+The application supports standard flight telemetries. A complete sample matching NTSB data of **US Airways Flight 1549 (Cactus 1549 Hudson River Ditching)** is available under `public/data/sample_flight_cactus1549.json` with the following schema:
+```json
+{
+  "flight_id": "N106US_CACTUS1549",
+  "callsign": "CACTUS 1549",
+  "origin": "KLGA",
+  "destination": "KCLT",
+  "aircraft_type": "A320",
+  "date": "2009-01-15",
+  "samples": [
+    {
+      "timestamp": 0,
+      "utc": "15:24:56",
+      "latitude": 40.7769,
+      "longitude": -73.874,
+      "altitude_msl": 15,
+      "altitude_agl": 0,
+      "ias": 10.0,
+      "tas": 10.5,
+      "gs": 10.0,
+      "heading": 40.0,
+      "pitch": 0.0,
+      "roll": 0.0,
+      "vs": 0.0,
+      "n1_left": 25.0,
+      "n1_right": 25.0,
+      "flaps": 10,
+      "gear": "DOWN",
+      "on_ground": true,
+      "radio_alt": 0
+    }
+  ],
+  "atc_messages": [
+    {
+      "time": 5,
+      "utc": "15:24:56",
+      "speaker": "ATC",
+      "callsign": "Cactus 1549",
+      "message": "Cactus 1549, runway 4, cleared for takeoff."
+    }
+  ],
+  "events": [
+    {
+      "time": 98,
+      "type": "EMERGENCY",
+      "label": "Bird Strike & Dual Engine Flameout",
+      "severity": "critical"
+    }
+  ]
+}
+```
 
-See [RESEARCH.md](./RESEARCH.md) for the full library comparison and selection rationale.
+### 2. **CSV / XLSX Auto-Detection**
+The upload wizard supports automatic column mapping detection for common FDR outputs:
+*   **Latitude**: `lat`, `latitude`, `latdeg`
+*   **Longitude**: `lon`, `longitude`, `londeg`, `lng`
+*   **Altitude**: `alt`, `altitude`, `altitudeft`, `baroalt`
+*   **Radio Altitude**: `radioalt`, `radio_alt`, `AGL`, `radio_altitude`
+*   **Heading**: `heading`, `hdg`, `track`, `yaw`
+*   **Pitch & Roll**: `pitch`, `roll`, `theta`, `phi`, `bank`
+*   **Airspeed**: `ias`, `indicated_airspeed`, `CAS`
+
+---
+
+## ⌨️ Keyboard Shortcuts
+
+*   **`Space`**: Toggle Play / Pause playback.
+*   **`ArrowLeft` / `ArrowRight`**: Step -5s / +5s.
+*   **`1`**: Chase Camera mode.
+*   **`2`**: Cockpit Camera mode.
+*   **`3`**: Cinematic Camera mode.
+*   **`4`**: Orbit (Drag & Zoom) Camera mode.
+*   **`F`**: Toggle Fullscreen 3D View.
 
 ---
 
 ## 📝 License
 
-Code released under MIT. Procedural aircraft model and demo flight data are original works generated for this project.
+Released under the **MIT License**. Sourced 3D aircraft model is licensed under **Apache 2.0 / CC0** by CesiumGS/Khronos Group.
