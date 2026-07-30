@@ -22,8 +22,8 @@ export function useSimulationTick() {
       const playback = usePlaybackStore.getState();
       const flightData = useFlightDataStore.getState().data;
 
-      if (playback.isPlaying && flightData) {
-        const dt = lastFrameRef.current ? now - lastFrameRef.current : 0;
+      if (playback.isPlaying && flightData && flightData.duration > 0) {
+        const dt = lastFrameRef.current ? Math.min(now - lastFrameRef.current, 100) : 0;
         const newTime = playback.currentTime + (dt / 1000) * playback.playbackSpeed;
         const duration = flightData.duration;
 

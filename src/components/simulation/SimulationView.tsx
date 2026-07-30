@@ -99,13 +99,16 @@ export function SimulationView() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.code === "Space") {
         e.preventDefault();
-        togglePlay();
+        usePlaybackStore.getState().togglePlay();
       } else if (e.code === "ArrowLeft") {
         e.preventDefault();
-        setCurrentTime(Math.max(0, currentTime - 5));
+        const cur = usePlaybackStore.getState().currentTime;
+        usePlaybackStore.getState().setCurrentTime(Math.max(0, cur - 5));
       } else if (e.code === "ArrowRight") {
         e.preventDefault();
-        setCurrentTime(Math.min(data?.duration ?? 0, currentTime + 5));
+        const cur = usePlaybackStore.getState().currentTime;
+        const dur = useFlightDataStore.getState().data?.duration ?? 0;
+        usePlaybackStore.getState().setCurrentTime(Math.min(dur, cur + 5));
       } else if (e.key === "1") {
         setCameraMode("chase");
       } else if (e.key === "2") {
@@ -120,7 +123,7 @@ export function SimulationView() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [togglePlay, setCurrentTime, setCameraMode, toggleFullscreen, currentTime, data]);
+  }, [setCameraMode, toggleFullscreen]);
 
   // Export 3D Viewport Screenshot PNG
   const exportSnapshot = useCallback(() => {

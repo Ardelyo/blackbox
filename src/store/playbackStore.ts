@@ -1,5 +1,7 @@
 "use client";
 
+import { useFlightDataStore } from "./flightDataStore";
+
 import { create } from "zustand";
 import type { CameraMode, CenterTab } from "@/lib/types";
 
@@ -70,10 +72,30 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
     // Loop / clamp is enforced in the hook that has access to duration
     set({ currentTime: next, _lastWallMs: performance.now() });
   },
-  play: () => set({ isPlaying: true, _lastWallMs: performance.now() }),
+  play: () =>
+    set((s) => {
+      const data = useFlightDataStore.getState().data;
+      const duration = data?.duration ?? 0;
+      const atEnd = duration > 0 && s.currentTime >= duration - 0.1;
+      return {
+        isPlaying: true,
+        currentTime: atEnd ? 0 : s.currentTime,
+        _lastWallMs: performance.now(),
+      };
+    }),
   pause: () => set({ isPlaying: false }),
   togglePlay: () =>
-    set((s) => ({ isPlaying: !s.isPlaying, _lastWallMs: performance.now() })),
+    set((s) => {
+      const data = useFlightDataStore.getState().data;
+      const duration = data?.duration ?? 0;
+      const atEnd = duration > 0 && s.currentTime >= duration - 0.1;
+      const willPlay = !s.isPlaying;
+      return {
+        isPlaying: willPlay,
+        currentTime: willPlay && atEnd ? 0 : s.currentTime,
+        _lastWallMs: performance.now(),
+      };
+    }),
   setPlaybackSpeed: (s) => set({ playbackSpeed: s }),
   setLoop: (b) => set({ loop: b }),
   setCameraMode: (m) => set({ cameraMode: m }),
