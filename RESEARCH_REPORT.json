@@ -1,70 +1,56 @@
 {
   "research_report": {
-    "task_1_1_aircraft_3d_models": [
+    "task_1_terrain_and_geography": [
       {
-        "source": "High-Fidelity Airliner GLB (/models/airliner.glb)",
-        "license": "CC0 / Public Domain",
-        "format": "GLB",
-        "polygon_count": 14500,
-        "has_animations": true,
-        "separated_meshes": [
-          "Aileron_L",
-          "Aileron_R",
-          "Elevator_L",
-          "Elevator_R",
-          "Rudder",
-          "Flap_L",
-          "Flap_R",
-          "Spoiler_L",
-          "Spoiler_R",
-          "Gear_Nose",
-          "Gear_Main_L",
-          "Gear_Main_R",
-          "Engine_Fan_L",
-          "Engine_Fan_R"
-        ],
-        "texture_quality": "PBR Metallic Roughness",
-        "file_size_mb": 0.45,
-        "suitable_for_web": true,
-        "notes": "Fully modular airliner model with separated control surfaces animated via telemetry data in real-time."
+        "provider": "Mapbox",
+        "elevation_source": "Mapbox Terrain-DEM",
+        "satellite_imagery": "Mapbox Satellite Streets",
+        "free_tier": "50,000 map loads/month",
+        "integration_approach": "Three.js mesh displacement using RGB to elevation formula: h = -10000 + ((R*256*256 + G*256 + B) * 0.1).",
+        "lod_strategy": "Multi-scale. <5k ft AGL: 10m posting. 5k-25k ft: 100m posting. >25k ft: 1km posting with earth curvature (sphere)."
       }
     ],
-    "task_1_2_terrain_solutions": [
+    "task_2_predictive_physics": [
       {
-        "library": "AWS Terrarium RGB DEM + Esri World Imagery Satellite Tiles",
-        "version": "v1",
-        "license": "Free / Open Data",
-        "free_terrain_data": true,
-        "satellite_imagery": true,
-        "airport_data": true,
-        "three_js_compatible": true,
-        "performance_fps": "60fps",
-        "tile_providers": ["AWS Terrarium", "ArcGIS World Imagery"],
-        "free_api_available": true,
-        "api_key_required": false,
-        "recommended": true,
-        "reason": "100% free, no API key required, global high-res satellite imagery stitched with real 3D elevation displacement."
+        "feature": "Turn Anticipation",
+        "method": "10-15s lookahead. Calculate turn rate over next 5s. Pre-roll aircraft to required bank angle before heading changes."
+      },
+      {
+        "feature": "Smooth Path Interpolation",
+        "method": "Catmull-Rom Spline in 3D (lat, lon, alt) + Quaternion Slerp for heading."
+      },
+      {
+        "feature": "Ground Dynamics",
+        "method": "Weight-on-wheels (strut compression), ground effect float prior to gear retract."
       }
     ],
-    "task_1_3_airport_scenery": [
+    "task_3_atmospheric_environment": [
       {
-        "source": "OurAirports CSV + OpenStreetMap Overpass API",
-        "features": ["Runway threshold coords", "Concrete materials", "Procedural markings", "Edge point lights", "Extruded 3D buildings", "Taxiway polygons"],
-        "suitable_for_web": true
+        "layer_1_clouds": "Low/Mid volumetric noise (Fractal Brownian Motion), highly reduces visibility.",
+        "layer_2_cirrus": "High altitude billboard textures.",
+        "scattering": "Custom shader calculating Rayleigh (sky) and Mie (horizon haze).",
+        "lighting": "suncalc for accurate UTC solar declination and hour angle; morning golden hour, noon shadows, twilight gradients."
+      }
+    ],
+    "task_4_airport_scenery": [
+      {
+        "runways": "ourairports.com exact threshold coordinates, widths, and procedural marking textures.",
+        "aeroways": "OpenStreetMap Overpass API for taxiways, aprons, terminal footprints.",
+        "lighting": "FAA standards: REIL, PAPI, edge lights, threshold green/red point lights."
+      }
+    ],
+    "task_5_aircraft_model": [
+      {
+        "requirements": "Commercial narrowbody jet (A320 style), <150k polygons (LOD <20k).",
+        "materials": "PBR (albedo, metalness, roughness, normal map).",
+        "separated_meshes": ["aileron", "elevator", "rudder", "flap", "spoiler", "gear_strut", "gear_door"]
       }
     ]
   },
-  "final_tech_stack": {
-    "framework": "React 19 / Next.js 16 (App Router)",
-    "3d_engine": "Three.js + @react-three/fiber + @react-three/drei + @react-three/xr",
-    "layout_system": "react-resizable-panels (Blender/Premiere Workspace Presets)",
-    "terrain": "AWS Terrarium Elevation RGB DEM + Esri World Imagery Satellite Map Tiles",
-    "aircraft_model": "Modular Animated Airliner GLB (/models/airliner.glb)",
-    "pfd_library": "Custom High-Precision SVG/Canvas Avionics Glass Cockpit Display",
-    "charts": "Custom Canvas Strip Charts with Brush Zoom & Synchronized Crosshairs",
-    "ui_components": "Tailwind CSS 4 + Lucide Icons + Avionic Color Token System",
-    "state_management": "Zustand (Single-Source-of-Truth Replay Clock & Layout Store)",
-    "type_safety": "TypeScript",
-    "export_tools": "jsPDF (PDF Investigation Reports) + Canvas Snapshot + URL Hash State Sharing"
+  "roadmap_priorities": {
+    "immediate": ["Mapbox terrain integration", "Fix cruise altitude black void", "Catmull-Rom spline flight path"],
+    "short_term": ["Predictive turn banking", "Atmospheric haze", "Basic cloud layer", "Animated aircraft GLB"],
+    "medium_term": ["Airport scenery pipeline (OSM/OurAirports)", "Volumetric clouds", "Rayleigh/Mie scattering shader", "Multi-scale terrain LOD"],
+    "long_term": ["Historical NOAA METAR weather", "WebXR VR Mode", "Multi-flight comparison", "AI-generated narrative"]
   }
 }

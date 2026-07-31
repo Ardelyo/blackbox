@@ -7,7 +7,7 @@ import { LocalFrame } from "@/lib/simulation/geodesy";
 import { usePlaybackStore } from "@/store/playbackStore";
 import { interpolateSample } from "@/lib/simulation/interpolation";
 import { lon2tile, lat2tile, getTileBounds } from "@/lib/simulation/terrain/tiles";
-import { loadElevationTexture, loadSatelliteTexture } from "@/lib/simulation/terrain/loader";
+import { loadElevationTexture, loadSatelliteTexture, MAPBOX_ACCESS_TOKEN } from "@/lib/simulation/terrain/loader";
 
 interface TileData {
   id: string;
@@ -44,7 +44,8 @@ export function RealTerrain({ samples, frame }: { samples: FlightSample[]; frame
     return { minLat, maxLat, minLon, maxLon };
   }, [samples]);
 
-  // Load base tiles once at zoom level 10
+  // Multi-Scale Clipmap Terrain Logic
+  // Load low-res macro tiles once at zoom level 10
   useEffect(() => {
     const baseZ = 10;
     const minX = lon2tile(bounds.minLon, baseZ);
@@ -90,10 +91,13 @@ export function RealTerrain({ samples, frame }: { samples: FlightSample[]; frame
     }
   }, [bounds, frame]);
 
-  // Dynamic high-res tiles around aircraft
+  // Dynamic high-res micro tiles (Zoom 13) streamed around aircraft position
   useEffect(() => {
     const s = interpolateSample(samples, currentTime);
     if (!s || isNaN(s.lat) || isNaN(s.lon)) return;
+
+    // Only stream high-res tiles if we are below 25,000 feet AGL to save memory
+    if (s.alt > 25000) return;
 
     const highZ = 13;
     const cx = lon2tile(s.lon, highZ);
@@ -121,7 +125,15 @@ export function RealTerrain({ samples, frame }: { samples: FlightSample[]; frame
     }
 
     if (dynTiles.length > 0) {
-      setTiles(prev => [...prev, ...dynTiles]);
+      setTiles(prev => {
+        // Culling: Keep base tiles and recently loaded dynamic tiles (max 100)
+        const kept = [...prev, ...dynTiles];
+        if (kept.length > 100) {
+          return kept.filter(t => t.z === 10 || dynTiles.some(dt => dt.id === t.id) || prev.indexOf(t) > prev.length - 25);
+        }
+        return kept;
+      });
+
       dynTiles.forEach(async t => {
         const [satTex, elTex] = await Promise.all([
           loadSatelliteTexture(t.x, t.y, t.z),

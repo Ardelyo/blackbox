@@ -256,51 +256,89 @@ function MasterCameraController({ samples, frame }: { samples: FlightSample[]; f
 
     // CAMERA MODE BEHAVIORS:
     if (cameraMode === "chase") {
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 55, 0.1);
+        camera.updateProjectionMatrix();
+      }
       if (!isUserInteractingRef.current) {
-        // Auto-follow behind tail when not user dragging
+        // Auto-follow behind tail when not user dragging. Camera default position places horizon in upper 1/3 of view
         const altitudeFactor = Math.min(safeY / 1000, 1);
         const offsetDist = 70 + altitudeFactor * 60;
-        const offsetHeight = 22 + altitudeFactor * 20;
+        const offsetHeight = 35 + altitudeFactor * 30; // Increased height to look down more, showing terrain below and horizon above
         const targetPos = acPos.clone()
           .sub(fwd.clone().multiplyScalar(offsetDist))
           .add(new THREE.Vector3(0, offsetHeight, 0));
+        
+        // Look slightly below the aircraft to frame it against the ground
+        const lookTarget = acPos.clone().sub(new THREE.Vector3(0, 10, 0));
+        controls.target.lerp(lookTarget, 0.1);
+        
         camera.position.lerp(targetPos, 0.1);
       }
     } else if (cameraMode === "cockpit") {
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 65, 0.1);
+        camera.updateProjectionMatrix();
+      }
       if (!isUserInteractingRef.current) {
         const targetPos = acPos.clone().add(fwd.clone().multiplyScalar(-3)).add(new THREE.Vector3(0, 2.5, 0));
         camera.position.lerp(targetPos, 0.4);
       }
     } else if (cameraMode === "tower") {
       if (!isUserInteractingRef.current) {
-        const towerPos = new THREE.Vector3(300, 35, 250);
+        // Find the airport origin (approx tower location)
+        const towerPos = new THREE.Vector3(150, 45, -150); // Typical offset from runway
         camera.position.lerp(towerPos, 0.05);
+        
+        // Track the aircraft with the camera target, simulating a tower operator looking at the plane
+        controls.target.lerp(acPos, 0.2);
+        
+        // Simulate zoom lens narrowing as aircraft gets further away (Priority 11)
+        if (camera instanceof THREE.PerspectiveCamera) {
+          const distance = towerPos.distanceTo(acPos);
+          const fov = Math.max(10, Math.min(60, 60 - (distance / 5000) * 50));
+          camera.fov = THREE.MathUtils.lerp(camera.fov, fov, 0.1);
+          camera.updateProjectionMatrix();
+        }
       }
     } else if (cameraMode === "cinematic") {
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 45, 0.1);
+        camera.updateProjectionMatrix();
+      }
       if (!isUserInteractingRef.current) {
         const t = currentTime;
-        const shot = Math.floor((t % 32) / 8);
+        const shot = Math.floor((t % 24) / 6); // 6 seconds per shot
         let camPos = new THREE.Vector3();
+        let lookPos = acPos.clone();
 
         if (shot === 0) {
-          // Low-Angle Tracking
+          // Low-Angle Tracking (Looking up at aircraft)
           camPos = acPos.clone().sub(fwd.clone().multiplyScalar(45)).sub(new THREE.Vector3(0, 10, 0)).add(right.clone().multiplyScalar(12));
         } else if (shot === 1) {
-          // Wingtip Action Cam
+          // Wingtip Action Cam (Looking across the wing)
           camPos = acPos.clone().add(right.clone().multiplyScalar(-24)).add(new THREE.Vector3(0, 3, 0)).add(fwd.clone().multiplyScalar(-6));
         } else if (shot === 2) {
-          // Flyby Gate Pass
-          const flybyProgress = ((t % 8) / 8) * 200 - 100;
-          camPos = acPos.clone().add(fwd.clone().multiplyScalar(flybyProgress)).add(right.clone().multiplyScalar(30)).add(new THREE.Vector3(0, -8, 0));
+          // High Angle Profile (Looking down from side)
+          camPos = acPos.clone().add(right.clone().multiplyScalar(60)).add(new THREE.Vector3(0, 40, 0));
         } else {
-          // Sweeping Orbit Flyover
-          const angle = (t % 8) * 0.25;
-          camPos = acPos.clone().add(new THREE.Vector3(Math.cos(angle) * 120, 40, Math.sin(angle) * 120));
+          // Ahead Flyby
+          const flybyProgress = ((t % 6) / 6) * 150 - 50;
+          camPos = acPos.clone().add(fwd.clone().multiplyScalar(100 - flybyProgress)).add(right.clone().multiplyScalar(30)).add(new THREE.Vector3(0, -5, 0));
+          lookPos = acPos.clone().add(fwd.clone().multiplyScalar(20)); // Look slightly ahead of plane
         }
+        
+        controls.target.lerp(lookPos, 0.15);
         camera.position.lerp(camPos, 0.08);
       }
     }
     // "orbit" and "free" modes: camera continuously travels with plane, and OrbitControls lets user drag & zoom 360° freely!
+    if (cameraMode === "orbit" || cameraMode === "free") {
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 55, 0.1);
+        camera.updateProjectionMatrix();
+      }
+    }
 
     if (controls) {
       controls.update();

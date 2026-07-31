@@ -1,3 +1,5 @@
+import { MAPBOX_ACCESS_TOKEN } from "./loader";
+
 export function lon2tile(lon: number, zoom: number): number {
   return Math.floor(((lon + 180) / 360) * Math.pow(2, zoom));
 }
@@ -28,12 +30,17 @@ export function getTileBounds(x: number, y: number, z: number) {
 
 export function getTileUrl(x: number, y: number, z: number, type: "satellite" | "elevation"): string {
   if (type === "satellite") {
-    // OpenStreetMap imagery or similar free provider
-    // Using Esri World Imagery as a high-quality free (for non-commercial) fallback, or arcgisonline
+    if (MAPBOX_ACCESS_TOKEN) {
+      return `https://api.mapbox.com/v4/mapbox.satellite/${z}/${x}/${y}@2x.webp?access_token=${MAPBOX_ACCESS_TOKEN}`;
+    }
+    // Fallback: Esri World Imagery
     return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
   } else {
-    // Mapzen / AWS Terrain RGB (Requires decoding, we will use a public endpoint)
-    // AWS terrain tiles: https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png
+    if (MAPBOX_ACCESS_TOKEN) {
+      // Mapbox Terrain-RGB
+      return `https://api.mapbox.com/v4/mapbox.terrain-rgb/${z}/${x}/${y}.pngraw?access_token=${MAPBOX_ACCESS_TOKEN}`;
+    }
+    // Fallback: AWS terrarium
     return `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
   }
 }

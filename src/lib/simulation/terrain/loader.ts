@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { getTileUrl } from "./tiles";
 
+export const MAPBOX_ACCESS_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
+
 const textureLoader = new THREE.TextureLoader();
 
 export async function loadElevationTexture(x: number, y: number, z: number): Promise<THREE.DataTexture | null> {
@@ -22,8 +24,14 @@ export async function loadElevationTexture(x: number, y: number, z: number): Pro
         const r = imgData.data[i * 4];
         const g = imgData.data[i * 4 + 1];
         const b = imgData.data[i * 4 + 2];
-        // Terrarium format
-        const height = (r * 256 + g + b / 256) - 32768;
+        let height = 0;
+        if (MAPBOX_ACCESS_TOKEN) {
+          // Mapbox Terrain-RGB format: h = -10000 + ((R * 256 * 256 + G * 256 + B) * 0.1)
+          height = -10000 + ((r * 256 * 256 + g * 256 + b) * 0.1);
+        } else {
+          // AWS Terrarium format: h = (R * 256 + G + B / 256) - 32768
+          height = (r * 256 + g + b / 256) - 32768;
+        }
         data[i] = height; // raw height in meters
       }
       const tex = new THREE.DataTexture(data, 256, 256, THREE.RedFormat, THREE.FloatType);
