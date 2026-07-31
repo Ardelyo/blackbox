@@ -203,7 +203,7 @@ export function SimulationView() {
       <div className="flex items-center justify-between px-3 py-1 bg-avionic-header border-b border-avionic-active z-20 text-[10px]">
         <div className="flex items-center gap-3">
           <span className="text-avionic-selected font-bold tracking-widest">FLIGHTREPLAY 3D</span>
-          <div className="h-3 w-[1px] bg-avionic-active" />
+          <div className="h-3 w-px bg-avionic-active" />
           <span className="text-avionic-current font-medium">{data.callsign ?? "UNKNOWN"}</span>
           <span className="text-gray-500">•</span>
           <span className="text-avionic-current">{data.airport ?? "ROUTE"}</span>
@@ -240,13 +240,13 @@ export function SimulationView() {
             <Share2 size={10} className="mr-1" /> {copiedShare ? "COPIED!" : "SHARE"}
           </Button>
 
-          <div className="h-3 w-[1px] bg-avionic-active mx-1" />
+          <div className="h-3 w-px bg-avionic-active mx-1" />
 
           <PanelToggleBtn active={showCockpit} onClick={toggleCockpit} icon={<Gauge size={12} />} label="PFD" />
           <PanelToggleBtn active={showCharts} onClick={toggleCharts} icon={<LineChart size={12} />} label="CHARTS" />
           <PanelToggleBtn active={showTranscriptPanel} onClick={toggleTranscriptPanel} icon={<MessageSquare size={12} />} label="TRANSCRIPT" />
           
-          <div className="h-3 w-[1px] bg-avionic-active mx-1" />
+          <div className="h-3 w-px bg-avionic-active mx-1" />
           
           <Button variant="ghost" size="sm" onClick={() => data && generatePdfReport(data, data.samples)} title="Export PDF Report" className="h-5 px-1.5 text-[9px] text-gray-400 hover:text-avionic-selected hover:bg-avionic-active font-mono">
             <FileText size={10} className="mr-1" /> PDF REPORT
@@ -291,10 +291,10 @@ export function SimulationView() {
                     <CamBtn active={cameraMode === "chase"} onClick={() => setCameraMode("chase")} label="Chase" icon={<Camera size={12} />} />
                     <CamBtn active={cameraMode === "cockpit"} onClick={() => setCameraMode("cockpit")} label="Cockpit" icon={<Eye size={12} />} />
                     <CamBtn active={cameraMode === "cinematic"} onClick={() => setCameraMode("cinematic")} label="Cine" icon={<Film size={12} />} />
-                    <div className="w-[1px] h-4 bg-avionic-active mx-1 self-center" />
+                    <div className="w-px h-4 bg-avionic-active mx-1 self-center" />
                     <CamBtn active={cameraMode === "orbit"} onClick={() => setCameraMode("orbit")} label="Orbit" icon={<Box size={12} />} />
                     <CamBtn active={cameraMode === "free"} onClick={() => setCameraMode("free")} label="Free" icon={<Move size={12} />} />
-                    <div className="w-[1px] h-4 bg-avionic-active mx-1 self-center" />
+                    <div className="w-px h-4 bg-avionic-active mx-1 self-center" />
                     <CamBtn active={cameraMode === "tower"} onClick={() => setCameraMode("tower")} label="Tower" icon={<MapIcon size={12} />} />
                   </div>
 
@@ -320,7 +320,7 @@ export function SimulationView() {
                     </div>
 
                     {isFullscreen && showMinimap && (
-                      <div className="w-[200px] h-[200px] rounded-lg bg-avionic-panel/90 backdrop-blur-xl border border-avionic-selected/50 overflow-hidden shadow-2xl transition-all pointer-events-auto">
+                      <div className="w-50 h-50 rounded-lg bg-avionic-panel/90 backdrop-blur-xl border border-avionic-selected/50 overflow-hidden shadow-2xl transition-all pointer-events-auto">
                         <TopDownMap samples={data.samples} phases={data.phases} frame={frame} />
                       </div>
                     )}
@@ -328,7 +328,7 @@ export function SimulationView() {
                     <div className={`transition-all duration-200 origin-top-right overflow-hidden ${
                       showVisSettings ? "opacity-100 scale-100" : "opacity-0 scale-95 pointer-events-none"
                     }`}>
-                      <div className="flex flex-col gap-1 p-2 w-[180px] rounded-lg bg-avionic-panel/90 backdrop-blur-xl border border-avionic-active shadow-2xl">
+                      <div className="flex flex-col gap-1 p-2 w-45 rounded-lg bg-avionic-panel/90 backdrop-blur-xl border border-avionic-active shadow-2xl">
                         <div className="text-[9px] font-bold text-gray-500 uppercase tracking-wider mb-1">
                           Environment
                         </div>
@@ -337,7 +337,7 @@ export function SimulationView() {
                         <VisToggle active={showEngineTrail} onClick={() => setShowEngineTrail(!showEngineTrail)} icon={<Sparkles size={12} />} label="Engine Trails" />
                         <VisToggle active={isFullscreen} onClick={toggleFullscreen} icon={isFullscreen ? <Minimize size={12} /> : <Maximize size={12} />} label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"} />
 
-                        <div className="h-[1px] bg-avionic-active my-1" />
+                        <div className="h-px bg-avionic-active my-1" />
                         
                         <div className="px-1">
                           <div className="flex items-center justify-between text-[10px] text-gray-400 mb-1">
@@ -489,7 +489,7 @@ function VisToggle({ active, onClick, icon, label }: { active: boolean; onClick:
         {icon} <span>{label}</span>
       </div>
       <div className={`w-5 h-2.5 rounded-full relative transition-colors ${active ? "bg-avionic-selected" : "bg-gray-700"}`}>
-        <div className={`absolute top-[1px] w-2 h-2 bg-white rounded-full transition-all ${active ? "left-[11px]" : "left-[1px]"}`} />
+        <div className={`absolute top-px w-2 h-2 bg-white rounded-full transition-all ${active ? "left-2.75" : "left-px"}`} />
       </div>
     </button>
   );
