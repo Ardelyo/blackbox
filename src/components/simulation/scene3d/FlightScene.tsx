@@ -47,6 +47,7 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
   const smoothedHeadingRef = useRef<number>(0);
   const initRef = useRef<boolean>(false);
   const currentTime = usePlaybackStore((s) => s.currentTime);
+  const prevTimeRef = useRef<number>(currentTime);
   const showEngineTrail = usePlaybackStore((s) => s.showEngineTrail);
 
   const pathPoints = useMemo(() => {
@@ -110,6 +111,12 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
 
   useFrame(() => {
     if (!groupRef.current) return;
+    
+    // Detect time seek / jump (e.g. scrubber drag or event click)
+    const dtTime = Math.abs(currentTime - prevTimeRef.current);
+    const isTimeSeek = dtTime > 1.5;
+    prevTimeRef.current = currentTime;
+
     const sample = interpolateSample(samples, currentTime);
     if (!sample) return;
 
@@ -132,12 +139,12 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
     const safeY = Math.max(wheelAltitudeM, 0) + MODEL_CG_HEIGHT + gearCompressionOffset;
     const targetPos = new THREE.Vector3(x, safeY, z);
 
-    if (!initRef.current) {
+    if (!initRef.current || isTimeSeek) {
       currentPosRef.current.copy(targetPos);
       groupRef.current.position.copy(targetPos);
     } else {
-      // Exponential position smoothing (anti-teleport filter on sharp dives/jumps)
-      currentPosRef.current.lerp(targetPos, 0.25);
+      // Smooth continuous position motion (no jerks, no teleporting)
+      currentPosRef.current.lerp(targetPos, 0.15);
       groupRef.current.position.copy(currentPosRef.current);
     }
 
@@ -148,14 +155,15 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
       computePitch: true,
     });
 
-    if (!initRef.current) {
+    const targetQuat = attitudeToQuaternion(att);
+
+    if (!initRef.current || isTimeSeek) {
       smoothedHeadingRef.current = att.heading;
-      smoothedQuatRef.current.copy(attitudeToQuaternion(att));
+      smoothedQuatRef.current.copy(targetQuat);
       initRef.current = true;
     } else {
-      smoothedHeadingRef.current = slerpHeading(smoothedHeadingRef.current, att.heading, 0.15);
-      const targetQuat = attitudeToQuaternion(att);
-      smoothedQuatRef.current = smoothAttitude(smoothedQuatRef.current, targetQuat, 0.15);
+      smoothedHeadingRef.current = slerpHeading(smoothedHeadingRef.current, att.heading, 0.12);
+      smoothedQuatRef.current = smoothAttitude(smoothedQuatRef.current, targetQuat, 0.12);
     }
     groupRef.current.quaternion.copy(smoothedQuatRef.current);
   });
@@ -211,6 +219,7 @@ function MasterCameraController({ samples, frame }: { samples: FlightSample[]; f
   const { camera } = useThree();
   const controlsRef = useRef<any>(null);
   const prevAcPosRef = useRef<THREE.Vector3 | null>(null);
+  const prevTimeRef = useRef<number>(currentTime);
   const isUserInteractingRef = useRef<boolean>(false);
 
   // Detect user drag start/end on OrbitControls
@@ -231,6 +240,10 @@ function MasterCameraController({ samples, frame }: { samples: FlightSample[]; f
     const sample = interpolateSample(samples, currentTime);
     if (!sample) return;
 
+    const dtTime = Math.abs(currentTime - prevTimeRef.current);
+    const isTimeSeek = dtTime > 1.5;
+    prevTimeRef.current = currentTime;
+
     const [x, y, z] = frame.toLocal(
       !isNaN(sample.lat) ? sample.lat : frame.originLat,
       !isNaN(sample.lon) ? sample.lon : frame.originLon,
@@ -245,17 +258,22 @@ function MasterCameraController({ samples, frame }: { samples: FlightSample[]; f
     const acPos = new THREE.Vector3(x, safeY, z);
 
     // Compute plane movement delta between frames
-    const delta = prevAcPosRef.current ? acPos.clone().sub(prevAcPosRef.current) : new THREE.Vector3();
+    const delta = (prevAcPosRef.current && !isTimeSeek)
+      ? acPos.clone().sub(prevAcPosRef.current)
+      : new THREE.Vector3();
     prevAcPosRef.current = acPos.clone();
 
     const controls = controlsRef.current;
 
-    // Shift OrbitControls target & camera by delta on every frame
-    // This guarantees the camera travels WITH the aircraft and NEVER leaves it behind!
     if (controls) {
-      controls.target.copy(acPos);
-      if (delta.lengthSq() > 0.000001) {
-        camera.position.add(delta);
+      if (isTimeSeek) {
+        controls.target.copy(acPos);
+      } else {
+        // Shift camera smoothly with plane delta
+        if (delta.lengthSq() > 0.000001) {
+          camera.position.add(delta);
+          controls.target.add(delta);
+        }
       }
     }
 
@@ -270,19 +288,19 @@ function MasterCameraController({ samples, frame }: { samples: FlightSample[]; f
         camera.updateProjectionMatrix();
       }
       if (!isUserInteractingRef.current) {
-        // Auto-follow behind tail when not user dragging. Camera default position places horizon in upper 1/3 of view
         const altitudeFactor = Math.min(safeY / 1000, 1);
         const offsetDist = 70 + altitudeFactor * 60;
-        const offsetHeight = 35 + altitudeFactor * 30; // Increased height to look down more, showing terrain below and horizon above
+        const offsetHeight = 35 + altitudeFactor * 30;
         const targetPos = acPos.clone()
           .sub(fwd.clone().multiplyScalar(offsetDist))
           .add(new THREE.Vector3(0, offsetHeight, 0));
         
-        // Look slightly below the aircraft to frame it against the ground
-        const lookTarget = acPos.clone().sub(new THREE.Vector3(0, 10, 0));
-        controls.target.lerp(lookTarget, 0.1);
-        
-        camera.position.lerp(targetPos, 0.1);
+        if (isTimeSeek) {
+          camera.position.copy(targetPos);
+          if (controls) controls.target.copy(acPos);
+        } else {
+          camera.position.lerp(targetPos, 0.1);
+        }
       }
     } else if (cameraMode === "cockpit") {
       if (camera instanceof THREE.PerspectiveCamera) {
@@ -291,18 +309,18 @@ function MasterCameraController({ samples, frame }: { samples: FlightSample[]; f
       }
       if (!isUserInteractingRef.current) {
         const targetPos = acPos.clone().add(fwd.clone().multiplyScalar(-3)).add(new THREE.Vector3(0, 2.5, 0));
-        camera.position.lerp(targetPos, 0.4);
+        if (isTimeSeek) {
+          camera.position.copy(targetPos);
+        } else {
+          camera.position.lerp(targetPos, 0.4);
+        }
       }
     } else if (cameraMode === "tower") {
       if (!isUserInteractingRef.current) {
-        // Find the airport origin (approx tower location)
-        const towerPos = new THREE.Vector3(150, 45, -150); // Typical offset from runway
+        const towerPos = new THREE.Vector3(150, 45, -150);
         camera.position.lerp(towerPos, 0.05);
+        if (controls) controls.target.lerp(acPos, 0.15);
         
-        // Track the aircraft with the camera target, simulating a tower operator looking at the plane
-        controls.target.lerp(acPos, 0.2);
-        
-        // Simulate zoom lens narrowing as aircraft gets further away (Priority 11)
         if (camera instanceof THREE.PerspectiveCamera) {
           const distance = towerPos.distanceTo(acPos);
           const fov = Math.max(10, Math.min(60, 60 - (distance / 5000) * 50));
@@ -317,31 +335,26 @@ function MasterCameraController({ samples, frame }: { samples: FlightSample[]; f
       }
       if (!isUserInteractingRef.current) {
         const t = currentTime;
-        const shot = Math.floor((t % 24) / 6); // 6 seconds per shot
+        const shot = Math.floor((t % 24) / 6);
         let camPos = new THREE.Vector3();
         let lookPos = acPos.clone();
 
         if (shot === 0) {
-          // Low-Angle Tracking (Looking up at aircraft)
           camPos = acPos.clone().sub(fwd.clone().multiplyScalar(45)).sub(new THREE.Vector3(0, 10, 0)).add(right.clone().multiplyScalar(12));
         } else if (shot === 1) {
-          // Wingtip Action Cam (Looking across the wing)
           camPos = acPos.clone().add(right.clone().multiplyScalar(-24)).add(new THREE.Vector3(0, 3, 0)).add(fwd.clone().multiplyScalar(-6));
         } else if (shot === 2) {
-          // High Angle Profile (Looking down from side)
           camPos = acPos.clone().add(right.clone().multiplyScalar(60)).add(new THREE.Vector3(0, 40, 0));
         } else {
-          // Ahead Flyby
           const flybyProgress = ((t % 6) / 6) * 150 - 50;
           camPos = acPos.clone().add(fwd.clone().multiplyScalar(100 - flybyProgress)).add(right.clone().multiplyScalar(30)).add(new THREE.Vector3(0, -5, 0));
-          lookPos = acPos.clone().add(fwd.clone().multiplyScalar(20)); // Look slightly ahead of plane
+          lookPos = acPos.clone().add(fwd.clone().multiplyScalar(20));
         }
         
-        controls.target.lerp(lookPos, 0.15);
+        if (controls) controls.target.lerp(lookPos, 0.12);
         camera.position.lerp(camPos, 0.08);
       }
     }
-    // "orbit" and "free" modes: camera continuously travels with plane, and OrbitControls lets user drag & zoom 360° freely!
     if (cameraMode === "orbit" || cameraMode === "free") {
       if (camera instanceof THREE.PerspectiveCamera) {
         camera.fov = THREE.MathUtils.lerp(camera.fov, 55, 0.1);
