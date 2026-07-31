@@ -296,7 +296,10 @@ export function resolveAttitude(
   const recordedRoll = (!isNaN(a.roll) && !isNaN(b.roll)) ? (a.roll + (b.roll - a.roll) * t) : NaN;
 
   let roll: number;
-  if (!isNaN(physicsRoll) && Math.abs(physicsRoll) > 0.1) {
+  if (radioAlt < 15) {
+    // Lock roll to wings-level (0 deg) when on ground/takeoff roll
+    roll = 0;
+  } else if (!isNaN(physicsRoll) && Math.abs(physicsRoll) > 0.1) {
     if (!isNaN(recordedRoll) && Math.abs(recordedRoll) > 1.0) {
       // Blend recorded roll with predictive physics-calculated bank angle
       roll = recordedRoll * 0.3 + physicsRoll * 0.7;

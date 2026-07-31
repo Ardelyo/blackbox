@@ -42,6 +42,7 @@ const MODEL_CG_HEIGHT = 7.0;
 
 function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: LocalFrame }) {
   const groupRef = useRef<THREE.Group>(null);
+  const currentPosRef = useRef<THREE.Vector3>(new THREE.Vector3());
   const smoothedQuatRef = useRef<THREE.Quaternion>(new THREE.Quaternion());
   const smoothedHeadingRef = useRef<number>(0);
   const initRef = useRef<boolean>(false);
@@ -129,8 +130,16 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
       }
     }
     const safeY = Math.max(wheelAltitudeM, 0) + MODEL_CG_HEIGHT + gearCompressionOffset;
+    const targetPos = new THREE.Vector3(x, safeY, z);
 
-    groupRef.current.position.set(x, safeY, z);
+    if (!initRef.current) {
+      currentPosRef.current.copy(targetPos);
+      groupRef.current.position.copy(targetPos);
+    } else {
+      // Exponential position smoothing (anti-teleport filter on sharp dives/jumps)
+      currentPosRef.current.lerp(targetPos, 0.25);
+      groupRef.current.position.copy(currentPosRef.current);
+    }
 
     const att = resolveAttitude(samples, currentTime, {
       useTrackHeading: true,
