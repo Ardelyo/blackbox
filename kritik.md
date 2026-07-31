@@ -1,599 +1,344 @@
-# FULL IMPLEMENTATION INSTRUCTIONS: Flight Replay 3D
-## Complete Redesign & Development Guide
+# FULL KRITIK, SARAN & NEXT STEPS
+## Comparing Current State vs Target Reference (Images 3 & 4)
 
 ---
 
-# 📋 TABLE OF CONTENTS
-
-```
-1. PROJECT OVERVIEW & VISION
-2. KRITIK MENDALAM (Deep Criticism)
-3. SARAN REDESIGN LENGKAP
-4. RESEARCH INSTRUCTIONS
-5. ARCHITECTURE INSTRUCTIONS
-6. IMPLEMENTATION INSTRUCTIONS (Per Component)
-7. VISUAL DESIGN SYSTEM
-8. DATA LAYER INSTRUCTIONS
-9. PERFORMANCE INSTRUCTIONS
-10. DEPLOYMENT INSTRUCTIONS
-```
+# PART 1: DEEP KRITIK — CURRENT STATE (Images 1 & 2)
 
 ---
 
-# PART 1: PROJECT OVERVIEW & VISION
+## 1.1 Kritik Utama: 3D World adalah Kegagalan Terbesar
+
+Looking at image 1 (ground level) and image 2 (cruise altitude), the 3D world has fundamental problems that go beyond cosmetics. These are architectural failures that require complete rebuilding, not patching.
+
+### The Terrain is Fake Texture, Not Real Geography
+
+The current terrain is a single flat plane with a hand-painted olive-green texture applied to it. This is not terrain. This is a tablecloth with a pattern on it. When you look at image 1 at ground level, the area around KLAX (Los Angeles International Airport) should show the Pacific Ocean to the west, the Santa Monica Mountains to the north, the surrounding urban grid of Los Angeles, and the distinctive layout of LAX with its parallel runways and the Theme Building. What you see instead is a dark olive green flat surface that could be any location on earth or no location at all.
+
+When you look at image 2 at 9612 feet MSL over the climb phase, you should be able to see the San Fernando Valley, the San Gabriel Mountains to the northeast, the sprawling Los Angeles basin below, and possibly the beginning of the Mojave Desert to the north as Cactus 1549 tracked toward its filed route. What you see instead is a black grid on a dark background that looks like a 1990s screensaver. There is absolutely no geographic information being conveyed. The pilot could be over Antarctica and the visualization would look identical.
+
+This is the most critical failure because the entire purpose of a 3D flight replay tool is to show WHERE the aircraft was in relation to the REAL WORLD. If the real world is absent, the tool fails its fundamental mission.
+
+### No Real Elevation Data Whatsoever
+
+The terrain has no topographic variation. Mountains do not exist. Valleys do not exist. The runway surface at KLAX and the Pacific Ocean are at the same elevation. For a tool that is supposed to help investigators understand terrain clearance, CFIT (Controlled Flight Into Terrain) scenarios, and spatial awareness during emergencies, having zero elevation data is not just a visual problem, it is a functional safety analysis failure.
+
+Compare this to reference image 3 (the older professional FDR analysis tool). Even in that software from the early 2000s with Windows XP era graphics, the terrain has basic elevation shading and a recognizable horizon that conveys the relationship between the aircraft and the ground. The current web application which was built decades later with modern technology looks dramatically worse in terms of geographic accuracy.
+
+### No Real World Tile Map Integration
+
+The application is not connected to any real world mapping service. There is no Mapbox, no Google Maps, no OpenStreetMap, no Cesium World Terrain, no satellite imagery. This means every single user of this application is looking at fictional geography. For a tool named FlightReplay 3D that is specifically showing a real historical flight (Cactus 1549), showing fictional geography is a fundamental contradiction of the product's core purpose.
+
+The technical solution for this problem, integrating real map tiles with elevation data, has been solved and made freely available by multiple providers. The absence of real terrain in the current version is a technical debt that must be paid immediately, not deferred.
+
+### The Airport is a Black Rectangle
+
+In image 1 you can see that the airport representation is a dark rectangle with some white markings. This is better than nothing but dramatically worse than what is needed. Reference image 4 (the ATSB accident animation tool) shows a detailed airport with recognizable runway layout, taxiway markings, surrounding grass areas, apron surfaces, and a minimap in the top right corner showing the exact airport layout from above. Even this tool from the mid-2000s has better airport representation than the current 2024 web application.
+
+The runway markings in the current app appear to be simple white stripes on a dark surface. Real runway markings include threshold markings, centerline markings, aiming point markings, touchdown zone markings, and designation numbers. These markings are not decoration, they are navigational references that pilots use to identify their exact position on the runway. Without them the airport looks like a parking lot not an airport.
+
+### Flight Path Line Gives No Physics Information
+
+Looking at image 2 during the climb phase, the flight path is shown as a straight yellow line going off into the distance. This line conveys only one piece of information: the route. It does not show altitude changes along the route. It does not show turn banking. It does not show speed variations. It does not show where the critical events happened.
+
+Compare to a proper flight path visualization where the line is colored by phase of flight, has altitude encoded as actual height above the terrain, curves naturally through turns without straight line segments between waypoints, and has event markers placed at the exact spatial location where events occurred.
+
+The most severe problem with the current flight path is the sudden direction changes. When the heading in the flight data changes abruptly between samples, the flight path line makes a sharp angular corner. Real aircraft cannot teleport to a new heading instantly. The flight path line must use the actual turn radius calculated from bank angle, airspeed, and turn rate to draw smooth curved segments between heading changes. A Boeing 737 at 240 knots with a 25 degree bank angle has a turn radius of approximately 1.5 nautical miles. The flight path line must reflect this physical reality.
 
 ---
 
-## What This App Should Become
+## 1.2 Kritik: Aircraft Model Has No Physics Expression
 
-Right now the application in the screenshot is a basic flight data viewer. It shows data but does not tell a story. Aviation incident reconstruction tools like this should feel like you are watching a documentary with full interactive control. The final product should feel closer to what air accident investigators use combined with the cinematic quality of a flight simulator.
+The aircraft model in image 1 shows a white aircraft sitting on the runway. It looks static even when moving. There is no visual expression of the aerodynamic forces acting on it.
 
-The vision is a tool that serves three audiences simultaneously. First is the aviation professional who needs precise data accuracy, proper avionics display, and exportable reports. Second is the aviation enthusiast who wants an immersive cinematic replay experience with beautiful visuals. Third is the general public who wants to understand what happened during a famous flight or incident through guided storytelling.
+### No Predictive Banking in Turns
 
-Every design decision, every technical choice, every pixel must serve all three audiences at once.
+This is the most severe aircraft behavior problem. When the flight data shows a heading change is coming, the aircraft should begin banking before the turn. Real pilots bank the aircraft first, then the aircraft turns. But because the current system only reads the current heading value and applies it directly, the aircraft snaps to new headings without any banking transition. 
 
----
+Looking at the flight path of Cactus 1549, when the crew executed the emergency turn toward the Hudson River, the aircraft banked to approximately 30 degrees. In the current visualization this turn would appear as the aircraft suddenly pointing in a new direction with no banking visible. This is not just visually wrong, it misrepresents what actually happened.
 
-# PART 2: KRITIK MENDALAM (Deep Criticism of Current App)
+The correct approach requires reading ahead in the flight data. When the system sees a heading change coming in the next few seconds, it should calculate the required bank angle based on the rate of heading change and the current airspeed. The aircraft model should begin to roll into that bank angle in advance of the actual turn. This is how real aircraft fly and how real flight replay tools animate aircraft movement.
 
----
+### No Weight on Wheels Compression
 
-## 2.1 Kritik Visual 3D Scene
+When the aircraft is on the ground, the landing gear should compress slightly under the aircraft's weight. The fuselage should sit lower. When the aircraft takes off and the gear is raised, the gear doors should open, the gear should retract, and the doors should close. None of this happens currently. The aircraft simply floats at a fixed height and the gear disappears when the data says gear up.
 
-The 3D viewport is the most critical part of this application and currently it is the weakest part. The terrain is a completely flat brown plane with zero topographic variation. This is unacceptable for a tool that is supposed to visualize real world aviation events. When Cactus 1549 was flying over New York, there should be recognizable landmarks, the Hudson River, Manhattan skyline, and the actual terrain elevation of the area. What you see instead looks like a sandbox game from 2003.
+### No Ground Effect Behavior
 
-The aircraft model is a tiny white triangle that gives no sense of scale, attitude, or realism. You cannot see if the gear is up or down, you cannot see the flaps position, you cannot tell if the aircraft is banking or climbing from the model itself. The model provides zero visual information that the data panels do not already provide. This defeats the purpose of having a 3D view at all.
+During takeoff roll and initial climb, aircraft experience ground effect which causes the aircraft to float slightly at very low altitudes. The model should show this by having the aircraft lift off the ground slightly before the gear retraction command. This is a subtle but important detail that professional FDR animation tools always include.
 
-There is no sky system whatsoever. The background is a flat gradient between brown and blue. There are no clouds, no atmospheric haze, no sun, no sense of time of day. This makes the entire scene feel fake and disconnected from reality.
+### Control Surfaces Are Static
 
-The flight path line is a thin single-color wire. It gives no sense of altitude changes, no sense of speed, no sense of the drama of the flight. Compare this to what you see on FlightAware or Flightradar24 in 3D mode and the current implementation looks primitive.
-
-There is no airport scenery at all. Runways are invisible. Taxiways do not exist. Terminal buildings are absent. The viewer has no spatial reference for where the aircraft is in relation to the airport. For an incident like Cactus 1549, not being able to see La Guardia Airport as a recognizable landmark is a massive failure of the visualization.
-
-Lighting in the scene is flat and directionless. There are no shadows, no ambient occlusion, no specular highlights on the aircraft. Everything looks equally illuminated from all directions which is physically impossible and visually jarring.
-
-There is no sense of scale. When the aircraft is at 3000 feet AGL you should feel the height. When it is at cruise altitude you should feel the vastness of the sky. Currently the camera provides no sense of altitude or scale whatsoever.
+Looking at both image 1 and image 2, the control surfaces on the aircraft model appear to be fixed in neutral position regardless of what the flight data says. The ailerons should be deflecting continuously based on roll rate. The elevator should be showing positive pitch command during the climb. The rudder should be slightly deflected based on yaw data. If the model does not have animated control surfaces, the wrong model was chosen and it must be replaced.
 
 ---
 
-## 2.2 Kritik Panel PFD (Primary Flight Display)
+## 1.3 Kritik: No Atmospheric Environment
 
-The PFD on the left side is the most technically disappointing part of the application. Real aircraft PFDs are precision instruments designed through decades of human factors research. This implementation looks like a rough sketch of one.
+### No Clouds at Any Altitude
 
-The artificial horizon uses incorrect color gradients. Real aircraft use very specific shades: the sky portion is a medium blue, the ground portion is a warm brown, and the horizon line is crisp white. The current implementation has muddy colors that make the horizon hard to distinguish at a glance.
+Image 2 shows the aircraft at 9612 feet MSL in clear blue-black space. There are no clouds anywhere in the scene. For Cactus 1549 which departed KLAX on a clear Southern California morning, the actual weather was VMC (Visual Meteorological Conditions) with high visibility. Even in clear weather there should be some high cirrus clouds visible, some atmospheric haze reducing distant terrain visibility, and the layer of marine layer smog that is characteristic of the Los Angeles Basin.
 
-The pitch ladder is missing. Real PFDs show pitch reference lines every 2.5 degrees with labels at every 10 degrees. Without the pitch ladder you cannot tell from the ADI if the aircraft is at 3 degrees pitch up or 8 degrees pitch up. These are critically different situations.
+For other flights or other weather conditions, having no cloud system means the tool cannot represent instrument meteorological conditions (IMC) where the aircraft is flying through clouds, which is an extremely common and important scenario in accident analysis.
 
-The roll scale at the top of the ADI is missing tick marks at the important angles: 10, 20, 30, 45, and 60 degrees. The roll pointer exists but there is nothing to reference it against.
+### No Atmospheric Haze
 
-The speed tape on the left side of the PFD has no color banding. Real speed tapes show red and white striped regions for stall speed, white arc for flap operating range, green arc for normal operations, and red line for maximum speed. Without color banding the speed tape is just a scrolling number with no contextual meaning.
+The atmosphere is not a vacuum. At ground level in Los Angeles, visibility is typically 10 to 15 miles with significant haze. Objects at the edge of visibility should fade into the haze color (a blue-gray for daytime, amber for sunset). Currently there is zero atmospheric scattering. You can see the edge of the fake terrain texture perfectly clearly from any distance. This immediately destroys the illusion of being in a real environment.
 
-The altitude tape on the right is similarly stripped of context. There should be a selected altitude bug showing what the crew had dialed into the autopilot. There should be a metric altitude conversion. There should be a barometric pressure setting.
+### No Weather Effects During Replay
 
-The compass display at the bottom is a simple digital readout. Real aircraft have an HSI or compass rose that shows spatial orientation. Seeing the number 320 tells you the heading but does not give you the intuitive spatial sense of which way the aircraft is pointing relative to the airport, the terrain, or the flight plan.
-
-The engine instruments (N1 gauges) are not bad but they are missing critical parameters. Real engine displays show N1, N2, EGT (exhaust gas temperature), fuel flow, oil pressure, and oil temperature. For an engine failure event like Cactus 1549, seeing the EGT drop to zero would be as dramatic as any chart.
-
-The status indicators at the bottom (AIR/GND, GEAR, FLAP, RADIO ALT) are just text labels with colored values. Real aircraft show these as dedicated annunciators with proper iconography. The gear state should show a graphic of the gear, not just the word DOWN.
+One of the most powerful features of a flight replay tool would be showing the actual weather conditions that existed along the flight path. For flights in IMC, you should see the aircraft flying through cloud layers. For flights during thunderstorms, you should see storm cells visible in the distance. For flights at night, you should see city lights below and stars above. None of this exists in the current implementation.
 
 ---
 
-## 2.3 Kritik Panel Charts
+## 1.4 Kritik: The Cruise Altitude View is a Debugging Screen
 
-The charts panel (N1, Pitch, Roll) is the most functional part of the current application but it still has significant problems.
+Image 2 is the most embarrassing view in the application. At 9612 feet with the aircraft in cruise climb, the 3D view shows a dark grid with a tiny aircraft icon in the middle of it. This looks exactly like a wireframe debugging view from a game engine. There is no sky, no terrain below, no clouds, no horizon, no sense of being 10,000 feet above the earth.
 
-The charts are too small. With three charts stacked vertically in a portion of the screen, each individual chart gets about 80 pixels of height. This makes it nearly impossible to read precise values. The entire lower portion of the application should be reconsidered as a dedicated chart area that can be expanded.
+Reference image 3 shows a 2000s era tool where even at altitude you can see a realistic sky-terrain split, a visible horizon, and the aircraft shown clearly against the sky. Reference image 4 shows the aircraft on the ground with recognizable airport context including a realistic sky gradient. Both of these references, which are older technology, provide a more convincing sense of place than the current modern web application.
 
-The charts have no event annotations. Looking at the Roll chart you see the oscillations after the bird strike but there is no marker saying BIRD STRIKE HERE. An investigator or student looking at this data for the first time has no way to know which part of the data corresponds to which event without manually cross-referencing the ATC transcript.
-
-The Y-axis labels are too small and lack units in some cases. Pitch is shown in degrees which is correct but the label Pitch (°) is tiny and hard to read. The N1 chart shows percentage but this is not obvious at first glance.
-
-There is no interactive zoom on the charts. For a 60-minute flight displayed in a small panel, each second of data is less than one pixel wide. During the bird strike and emergency descent of Cactus 1549, the most critical 3 minutes of the flight are compressed into a tiny fraction of the chart. You need to be able to zoom into that region and see what was happening second by second.
-
-The charts are not synchronized with each other. If you hover over the N1 chart at a certain time, the Pitch and Roll charts do not show what was happening at that exact same time. True synchronized crosshairs across all charts are essential for any serious data analysis.
-
-There is no chart for altitude over time. This is arguably the most important parameter for any aviation event visualization. The altitude profile shows takeoff, climb, cruise, descent, and landing as a complete story. Its absence is inexplicable.
-
-There is no airspeed chart. For Cactus 1549, seeing the airspeed drop from V1 to near stall speed is one of the most dramatic data stories in aviation history. Its absence is a major missed opportunity.
+The problem is that the sky system is either disabled at altitude or completely non-functional. The terrain mesh ends abruptly at the edge of the tile and there is nothing below the aircraft except the edge of the terrain tile. The sky above is a black void. This is completely unacceptable for a production application.
 
 ---
 
-## 2.4 Kritik Panel ATC/CVR Transcript
-
-The transcript panel is functional but sterile. It presents aviation history as if it were a chat log. The words spoken in those cockpits during emergencies are some of the most dramatic human communications ever recorded. The presentation should honor that gravity.
-
-There is no audio. The most obvious missing feature in an ATC/CVR replay tool is actual audio playback. The original ATC recordings are public domain for famous incidents. Playing the actual voice of the captain saying BRACE FOR IMPACT synchronized with the 3D visualization would transform this from a data tool into a genuinely moving experience.
-
-The speaker identification is color coded but the colors are not distinct enough. ATC in blue, Captain in green, First Officer in yellow, and other crew in other colors is the right approach but the current colors are too similar in hue and brightness to distinguish quickly when skimming.
-
-There is no waveform display for audio timing. When real CVR/ATC audio is available, showing the waveform aligned with the timeline gives investigators a way to see conversation density, pauses, and overlapping communications.
-
-There is no search functionality visible. For a transcript with 33 items this matters less but for a full 8-hour flight with hundreds of ATC calls, being unable to search for a specific communication is a significant limitation.
-
-The messages are not categorized by phase of flight. Being able to filter the transcript to show only messages from the emergency phase would be very useful.
+# PART 2: SARAN — NEXT STEPS IN PRIORITY ORDER
 
 ---
 
-## 2.5 Kritik Timeline & Playback
+## NEXT STEP 1: Implement Real World Terrain (Highest Priority)
 
-The timeline at the bottom is the heart of any replay tool and the current implementation is a basic progress bar.
+This is the single most impactful change and must be done first before anything else. Everything else builds on top of real terrain.
 
-There are no event markers on the timeline. For Cactus 1549, the most important events (bird strike, engine failure, mayday call, gear down, water contact) should be visible as colored markers on the timeline so you can jump directly to any of them. Currently the only way to find these moments is to play through the recording manually.
+### How to Implement Mapbox Terrain Integration
 
-The speed controls (0.25x to 16x) jump too dramatically. Going from 1x to 2x to 4x to 8x means you either watch in real time or you miss details. A smoother progression and the ability to type in a custom speed would be better.
+Create a Mapbox account and get a free API token. The free tier allows 50,000 map loads per month which is more than sufficient for development and moderate production usage. Mapbox provides two things you need: elevation data through their Terrain-DEM tileset, and satellite imagery through their Satellite Streets tileset.
 
-There is no looping of segments. Being able to select a region of the timeline and loop just that portion is essential for studying a specific event in detail.
+The approach for integrating real terrain into a Three.js scene is as follows. When a flight is loaded, extract all the latitude and longitude coordinates from the flight data. Calculate the geographic bounding box of the entire flight path. Request elevation tiles from Mapbox covering that bounding box. Each Mapbox Terrain-DEM tile encodes elevation data as RGB values in a PNG image where each pixel represents the elevation of a small area of ground. Decode these RGB values using the formula: elevation in meters equals negative ten thousand plus (red times 256 times 256 plus green times 256 plus blue) times 0.1. Use these decoded elevations to build a height mesh in Three.js. Request satellite imagery tiles for the same bounding box. Apply the satellite imagery as the texture on the height mesh. The result is real world terrain with real world photography.
 
-There is no frame by frame stepping. At 1Hz sample rate you should be able to step exactly one second forward or backward using arrow keys or dedicated buttons.
+This approach requires loading multiple tiles and stitching them together seamlessly. The seam between tiles must be handled carefully to avoid visible edges. Use a tile loading system that loads tiles in a ring pattern around the aircraft's current position, loading the closest tiles at highest resolution and more distant tiles at lower resolution.
 
-The time display shows elapsed time but not simultaneously showing UTC time makes cross-referencing with official reports harder than necessary.
+For the dynamic loading during replay, implement a streaming tile system. As the aircraft moves, load new tiles ahead of its path and unload tiles that are far behind it. This prevents memory from growing unboundedly during a long flight while ensuring terrain is always available ahead of the aircraft.
 
----
+### How to Handle the Altitude Illusion Problem
 
-## 2.6 Kritik Layout & Architecture
+When the aircraft is at cruise altitude (35,000 feet in the case of the filed route for Cactus 1549), the terrain is 35,000 feet below. At this altitude you would need to render terrain tiles covering hundreds of miles to fill the visible ground below the aircraft. This is computationally expensive.
 
-The overall layout divides the screen into rigid panels that cannot be resized. The left PFD panel occupies roughly 25% of the screen width regardless of what the user is doing. If you are studying the 3D view you cannot make it larger. If you are reading the transcript you cannot make the transcript panel wider.
+The solution used by professional tools is a multi-scale terrain system. When the aircraft is below 5,000 feet AGL, use high resolution tiles at 10 meter posting. When the aircraft is between 5,000 and 25,000 feet AGL, switch to medium resolution tiles at 100 meter posting covering a larger area. When the aircraft is above 25,000 feet, use low resolution tiles at 1 kilometer posting but cover the entire visible earth surface. The transitions between these levels should be smooth crossfades to avoid popping.
 
-The three top tabs (PFD, CHARTS, ATC/CVR) force you to choose between seeing flight instruments, charts, or the transcript. These should all be visible simultaneously on larger screens, or at minimum the layout should be flexible enough to allow this.
-
-There is no full screen mode for the 3D viewer. This is the single most requested feature in any visualization tool and its absence is surprising.
-
-There is no side-by-side comparison mode for comparing two different flights or two different time periods of the same flight.
+At very high altitudes, add the curvature of the earth by using a proper globe rendering approach. Three.js can render a sphere with terrain tiles mapped onto it for a realistic high altitude view that shows the slight curvature of the horizon.
 
 ---
 
-# PART 3: SARAN REDESIGN LENGKAP
+## NEXT STEP 2: Implement Predictive Aircraft Physics and Smooth Motion
+
+This addresses the sudden heading change problem directly.
+
+### The Lookahead System
+
+Implement a system that reads not just the current flight data sample but also the next 10 to 15 seconds of samples simultaneously. This lookahead window allows the system to predict what the aircraft is about to do and begin the physical response before the data moment arrives.
+
+For heading changes, calculate the rate of heading change over the next 5 seconds. From this rate and the current airspeed, calculate the required bank angle using the standard turn formula. Begin rolling the aircraft to that bank angle immediately, so that by the time the heading actually starts changing in the data, the aircraft is already banked appropriately. This makes turns look like a pilot executed them rather than looking like a teleport.
+
+For pitch changes, similar lookahead applies. If the altitude data shows the aircraft is about to start climbing, begin increasing pitch attitude before the altitude actually starts rising. The lag between pitch input and altitude response is typically 3 to 5 seconds and this must be modeled correctly.
+
+For speed changes, the aircraft's nose attitude changes with speed. At low speed during approach, the nose is higher. At high cruise speed, the nose is lower. This relationship is not always captured in the raw FDR data but can be approximated from the angle of attack which is derivable from lift, weight, and airspeed.
+
+### Smooth Interpolation Between Samples
+
+At 1 Hz sample rate there is one data point per second. Between samples, implement cubic Hermite spline interpolation rather than linear interpolation. Linear interpolation causes the aircraft to move at constant speed in a straight line between samples and then suddenly change direction. Cubic Hermite spline interpolation uses the velocity (derivative) at each sample point to create smooth curves through the data that feel physically plausible.
+
+For position, the tangent at each sample point is derived from the velocity and heading at that point. This ensures the interpolated path curves naturally between waypoints following the aircraft's actual momentum.
+
+For heading, use quaternion slerp (spherical linear interpolation) rather than simply interpolating the angle. This prevents gimbal lock and handles the 359 to 1 degree transition correctly.
+
+For the bank angle during turns, implement a wash-in and wash-out system. When a turn begins, the bank angle increases at a realistic roll rate (typically 3 degrees per second for a standard rate turn, up to 10 degrees per second for a rapid maneuver). When the turn ends, the bank angle decreases at the same rate. This prevents the sharp snap to wings level that looks unnatural.
 
 ---
 
-## 3.1 Redesign Layout System
+## NEXT STEP 3: Implement Complete Atmospheric Environment
 
-The new layout must be completely rethought from the ground up. Abandon the rigid fixed-panel approach entirely.
+### Cloud System Architecture
 
-Implement a workspace layout system similar to how professional tools like Adobe Premiere or Blender organize their interfaces. Every panel should be resizable by dragging its borders. Panels should be collapsible to give more space to what the user is currently focused on. The layout should be saveable as a preset so users can have a data analysis layout, a cinematic viewing layout, and a presentation layout that they can switch between.
+Build a layered cloud system with three altitude bands. The first band is low cloud (0 to 6,500 feet) which includes stratus, stratocumulus, and fog layers. The second band is mid-level cloud (6,500 to 23,000 feet) which includes altocumulus and altostratus layers. The third band is high cloud (23,000 feet and above) which includes cirrus and cirrostratus layers.
 
-The primary screen real estate should be given to the 3D viewer. It should occupy at minimum 60% of the screen by default and be expandable to 100% full screen. The supporting panels (PFD, Charts, Transcript) should be arranged around it in a configurable sidebar and bottom bar arrangement.
+For low and mid-level clouds, use a volumetric approach. Create a three-dimensional noise texture using a technique called fractal Brownian motion where multiple octaves of simplex noise are combined to create natural looking turbulent patterns. Render the cloud layer as a thick slab of semi-transparent material that the aircraft can fly through. When the aircraft is inside the cloud layer, reduce visibility dramatically (100 to 1000 meters depending on cloud type). When the aircraft exits the cloud layer, restore visibility progressively.
 
-Design three default layout presets. The INVESTIGATION layout gives equal space to 3D view, charts, and transcript for serious data analysis. The CINEMATIC layout gives maximum space to 3D view with minimal overlay panels showing only essential flight data. The PRESENTATION layout puts the 3D view prominently with the transcript visible alongside it, perfect for showing an audience what happened during a flight.
+For high altitude cirrus, use a simpler billboard approach where thin wispy cloud textures are placed at the correct altitude and the aircraft flies beneath them. At cruise altitude the aircraft may actually be above the cirrus layer which should also be represented.
 
-The top navigation bar should be slimmer and less visually heavy. Currently it takes up too much vertical space. Compress it to a single thin bar with all the same functionality.
+The cloud positions should be generated from a seed that is tied to the flight date and location so that the same flight always shows the same clouds. If real weather data is available from a service like NOAA, use actual METAR and TAF data to determine cloud base, top, and coverage at the departure and destination airports, and interpolate cloud conditions along the route.
 
----
+### Atmospheric Scattering System
 
-## 3.2 Redesign Color System & Visual Language
+Implement a physically based atmospheric scattering model that changes how the sky and distant terrain appear based on altitude and time of day.
 
-The current application uses too many different greens, yellows, oranges, and cyans without a coherent system. Define a strict color language where each color means one specific thing and only that thing.
+At ground level, the sky is deep blue directly overhead and lighter blue at the horizon. The horizon itself has a whitish haze band. Objects at 10 miles appear slightly washed out. Objects at 30 miles appear significantly washed out and shifted toward the sky color.
 
-Green means normal, within limits, operating as expected. This is used for normal airspeed, normal altitude, normal engine parameters, confirmed ATC readbacks, and completed checklist items.
+As altitude increases, the sky gets darker and the horizon haze band becomes a thin line at the edge of the visible earth. At 35,000 feet, the sky overhead approaches deep navy and the visible earth below shows a clear horizon curve with a pronounced blue atmospheric band above the terrain.
 
-Amber or yellow means caution, requires attention, approaching a limit. This is used for approaching Vmo, approaching minimum fuel, gear not in expected position for phase of flight, and missed approach.
+Implement this using a shader that calculates the Rayleigh scattering for the visible sky and applies Mie scattering for the haze band near the horizon. This is mathematically complex but well-documented in the graphics literature and multiple open source Three.js sky shader implementations exist that can be used as a starting point.
 
-Red means warning, limit exceeded, emergency condition. This is used for stall warning, engine failure, terrain proximity, and emergency ATC calls.
+### Day Night Cycle and Lighting
 
-Cyan or light blue means selected or reference. This is used for selected altitude bug, selected speed, flight director commands, and navigation course. This comes from actual avionics color standards used in Boeing and Airbus glass cockpit design.
+Calculate the exact sun position in the sky based on the UTC timestamp and the geographic coordinates of the aircraft. This calculation uses the solar declination angle, the hour angle, and standard astronomical formulas. The sun position determines the direction of the primary light source.
 
-White means current data or static information. This is used for actual readings that are within normal range.
+During the golden hour (first and last hour of daylight), the sun is near the horizon and the light is orange-red. This is the most dramatic lighting for aircraft visualization. During midday, the light is white and harsh, creating strong shadows. During twilight, the sky shows the gradient from orange at the horizon through green to blue-purple overhead. At night, the primary illumination switches to moonlight (if moon is above horizon) and ambient starlight.
 
-Magenta means flight management system guidance. This is used for FMS course, calculated fuel predictions, and optimal cruise data.
-
-Apply these colors consistently across every single panel. The same parameter in the PFD and in the chart should use the same color. This creates visual coherence and reduces cognitive load.
-
-For backgrounds use a true dark theme with depth. The deepest background (behind panels) should be almost black at hex 080A0F. Panel backgrounds should be slightly lighter at hex 0D1117. Panel headers should be at hex 161B22. Active elements should be at hex 1F2937. This creates a natural visual hierarchy from back to front without needing borders everywhere.
+For KLAX departures in January (Cactus 1549 departed at around 15:25 UTC which is approximately 07:25 local Pacific time), the sun would be low in the southeast sky, creating long shadows to the northwest. Representing this correctly would show the aircraft lifting off with morning sunlight from the southeast, catching the aircraft's aluminum surfaces with warm light and casting a long shadow to the northwest across the runway.
 
 ---
 
-## 3.3 Redesign 3D Scene Instructions
+## NEXT STEP 4: Build Professional Airport Scenery System
 
-Completely replace the 3D rendering system. The current implementation needs to be rebuilt from scratch with a proper rendering pipeline.
+### Data Pipeline for Airport Geometry
 
-For terrain, use a tile-based system that loads real elevation data and satellite imagery. The process works as follows. When a flight is loaded, calculate the bounding box of the entire flight path with some padding. Load elevation tiles for that entire area at medium resolution. As the replay plays, load higher resolution tiles for the area immediately around the aircraft. Apply satellite imagery from a free provider as the terrain texture. The result should be recognizable real world terrain that matches what pilots actually see.
+Create an automated pipeline that takes an ICAO airport code as input and produces a complete 3D airport scene.
 
-For airports, use a multi-layer approach. The base layer comes from ourairports.com which provides the exact lat/lon coordinates of every runway threshold, runway end, and airport reference point in the world for free. Use this data to generate accurate runway geometry. Runways should be rendered as slightly elevated flat surfaces above the terrain with proper concrete material. Add runway markings as a texture overlay including centerline, threshold markings, and touchdown zone markings. Add taxiways as lighter gray surfaces connecting runways to terminal areas. For terminal buildings, use a simplified approach of extruded polygons from OpenStreetMap building data. These do not need to be architecturally accurate, just recognizable as buildings of approximately the right size and shape.
+Step one: Query ourairports.com for the exact runway threshold coordinates, runway headings, runway widths, and runway lengths. This data is freely available and covers every airport in the world. Each runway has two threshold points (one at each end) which precisely define the runway's position and orientation.
 
-For the aircraft model, the implementation must support animated control surfaces. When you download or source a GLB aircraft model, ensure it has separate mesh objects for the following components: left and right ailerons, left and right elevators, rudder, left and right flaps, left and right spoilers, nose gear door and strut, left and right main gear doors and struts, and engine fan faces. During replay, each of these components is rotated or translated based on the actual flight data values at that timestamp. Seeing the flaps deploy as the crew calls for them in the transcript is one of the most powerful moments this application can deliver.
+Step two: Query OpenStreetMap Overpass API for the aeroway data at that airport. The query should request all aeroway polygons including runway, taxiway, apron, terminal, hangar, tower, gate, and parking stand. The OSM community has mapped most major airports in significant detail including exact taxiway widths and routing.
 
-For the sky system, implement a physically based sky model. The sky color, sun position, and lighting direction should be calculated from the UTC timestamp and the geographic coordinates of the flight. A flight at dawn looks completely different from a flight at noon or a night flight. Implement a cloud system using a particle-based approach where clouds are rendered as billboarded sprites with proper transparency and lighting. For night flights, show stars using a star catalog. Show the moon in its correct phase and position.
+Step three: Query the FAA Aeronautical Data (for US airports) or equivalent national data for obstacle data, approach lighting system configuration, and PAPI/VASI positions. This data is public domain and freely available.
 
-For lighting, use a single directional light representing the sun with the correct angle for the time and location. Add an ambient light that represents sky illumination with a color that matches the sky color. Add fill lights to prevent the shadow side of the aircraft from being completely black. Implement soft shadows from the aircraft onto the terrain when at low altitude. Add runway edge lights as small point lights that become visible at night or in low visibility conditions.
+Step four: Build the 3D geometry from this data. For runways, extrude the runway polygon by 0.5 meters above the surrounding terrain and apply a concrete material with proper roughness and reflectivity values for physically based rendering. Generate runway marking textures procedurally: centerline (dashed white), threshold markings (white stripes), designation numbers (painted font on asphalt), aiming point markings (white rectangles at 1000 feet from threshold), and touchdown zone markings (white rectangles at 500 foot intervals).
 
----
+Step five: Generate runway lighting as point lights placed at the correct positions. REIL (Runway End Identification Lights) are white flashing lights at the threshold. PAPI (Precision Approach Path Indicator) is a row of four lights on the left side of the runway that show red-white combinations to indicate glide path. Edge lights are white lights along the full length of both sides of the runway. Threshold lights are green (when viewed from approaching aircraft) or red (when viewed from departing aircraft). End lights are red. All of these should be rendered as small bright point lights that are visible during night operations.
 
-## 3.4 Redesign PFD Instructions
+### Surrounding Airport Environment
 
-Build the PFD as a pixel-perfect recreation of a modern glass cockpit display. Use Canvas 2D API for performance. The PFD should update at 60fps during replay.
+Around the airport, generate the surrounding environment from the terrain texture. For LAX specifically, the Pacific Ocean should be visible to the west and south. The 405 freeway overpass should be approximately visible. The In-N-Out Burger that is famously visible from the approach to Runway 25L should be at approximately the right location (this level of detail is a nice touch but not critical).
 
-For the attitude display, the horizon line must be crisp and exactly horizontal relative to the display when the aircraft is wings level. The sky portion should use a gradient from medium blue at the horizon to darker blue near the top. The ground portion should use a gradient from warm brown at the horizon to darker brown at the bottom. Add a texture to the ground portion to give it visual depth.
-
-The pitch ladder should show lines extending from the center of the display at the correct angular position. Lines at multiples of 10 degrees should be longer and have degree labels on both ends. Lines at 2.5 degree intervals should be shorter with no labels. Lines at 5 degree intervals should be medium length. All lines should have a slight perspective taper to suggest they are horizontal lines in 3D space.
-
-The roll indicator arc should sit at the top of the ADI. Show tick marks at 0, 10, 20, 30, 45, and 60 degrees on both sides. The moving triangle pointer should point toward the roll tick marks. The bank angle should be displayed as a digital number when bank angle exceeds 5 degrees.
-
-The flight director bars, when the autopilot is engaged, should appear as two magenta bars forming an inverted V shape. The pilot flies the aircraft to center these bars. When the autopilot is not engaged they disappear entirely.
-
-For the speed tape, the tape should move so that the current speed is always at a fixed reference mark near the center left of the display. Show 40 knots of range above and below the current speed. The color banding must be accurate for the aircraft type being displayed. For a Boeing 737 or similar, add Vref speeds, V1, VR, and V2 bugs when appropriate.
-
-For the altitude tape, show 800 feet of range centered on current altitude. Show 100 foot increments with minor ticks every 20 feet. The selected altitude should appear as a cyan box with the target altitude shown in it even when off-screen, with an arrow pointing toward it.
-
-Build the compass as a rotating rose rather than a digital number. The compass card rotates so north always points to the correct magnetic direction. Show cardinal directions (N, S, E, W) and intercardinal directions (NE, SE, SW, NW) as letters. Show tick marks every 5 degrees and number marks every 30 degrees.
+Use the satellite imagery from the Mapbox terrain tiles to texture the surrounding airport environment. The satellite imagery for KLAX shows the distinctive 19th Street/Sepulveda Boulevard area to the north and the Playa Vista development to the north of the airport. A user who knows LAX should be able to recognize the airport from the satellite imagery in the 3D view.
 
 ---
 
-## 3.5 Redesign Charts Panel Instructions
+## NEXT STEP 5: Upgrade Aircraft Model and Animation System
 
-Redesign the charts section as a dedicated data analysis workspace.
+### Model Requirements
 
-Add a charts toolbar at the top with the following controls. A parameter selector that lets you choose which flight parameters to display as charts, with at least 12 parameters available including altitude, airspeed, vertical speed, pitch, roll, heading, N1 left, N1 right, flap position, gear position, ground speed, and angle of attack if available. A zoom control with preset zoom levels (full flight, last 10 minutes, last minute, custom range). A synchronized crosshair toggle that links hover position across all visible charts. An event filter that lets you show or hide specific event types as vertical markers.
+The aircraft model must meet these specifications to be suitable for this application. First, it must be a recognizable commercial narrowbody jet appropriate for a US Airways Airbus A320 (the actual aircraft type for Cactus 1549). The model does not need to have US Airways livery but should have the correct general shape.
 
-Each chart should have its own Y-axis with appropriate units and auto-scaling that provides 10% padding above and below the data range. The Y-axis scale should update when zooming into a time range to show the actual variation in that range rather than the full flight range.
+Second, every control surface must be a separate named mesh object in the model hierarchy. The naming convention should be standardized: elevator_left, elevator_right, aileron_left, aileron_right, rudder, flap_left_inboard, flap_left_outboard, flap_right_inboard, flap_right_outboard, spoiler_left_1 through spoiler_left_5, spoiler_right_1 through spoiler_right_5, gear_nose_door_left, gear_nose_door_right, gear_nose_strut, gear_left_door_outer, gear_left_door_inner, gear_left_strut, gear_right_door_outer, gear_right_door_inner, gear_right_strut.
 
-Add an altitude profile chart as the first and largest chart. This should be the most prominent chart because the altitude story is the most intuitive for any audience. Use a gradient fill below the altitude line where the fill color transitions from terrain color at ground level to sky blue at the top of the chart. If terrain elevation data is available, draw the terrain profile under the altitude line to show terrain clearance.
+Third, the model must have proper UV mapping and use PBR (Physically Based Rendering) materials with albedo, metalness, roughness, and normal map textures. The fuselage should have high metalness and low roughness to catch specular highlights from the sun. The wings should have slightly lower metalness. The landing gear should be dark gray rubber and shiny metal.
 
-Add event markers as vertical colored lines spanning the full height of all charts simultaneously. When you hover over an event marker, show a tooltip with the event name, time, and relevant data values. Click the marker to jump the timeline to that moment.
+Fourth, the model must be web-optimized. Total polygon count should be under 150,000 for the high detail version. A low detail LOD version should be under 20,000 polygons for use when the aircraft is far from the camera.
 
-Add a brush selection area at the bottom of the chart panel. This is a smaller version of the full timeline that shows the full flight. You can drag handles on either side to select a time range. All charts then zoom to show only that selected range. This is the most intuitive zoom interaction for timeline-based data.
+### Animation System Architecture
 
----
+Build the animation system as a separate module that takes current flight data values and target positions for every animated part and drives them to those targets smoothly.
 
-## 3.6 Redesign Timeline Instructions
+For control surfaces, define the physical limits for each surface. Ailerons typically deflect plus or minus 25 degrees. Elevators typically deflect plus or minus 30 degrees. Rudder deflects plus or minus 25 degrees. Flaps deploy from 0 to their maximum angle in discrete steps that match the actual detent positions for an A320 (0, 1, 1+F, 2, 3, FULL which corresponds to 0, 10, 15, 20, 35, 40 degrees).
 
-The timeline should be a full-width bar at the bottom of the application that feels weighty and professional.
+Calculate aileron deflection from the roll rate in the flight data. If the aircraft is rolling right at 3 degrees per second, the right aileron should be up and the left aileron should be down by a proportional amount. The spoilers on the rolling-down wing should also extend partially in coordination with the aileron.
 
-Show the complete flight duration as a horizontal bar. Divide the bar into flight phase regions with subtle background colors. Taxi phases are gray. Takeoff is bright green fading to lighter green for climb. Cruise is medium blue. Descent is orange fading to red for approach and landing. Emergency phases are red.
+Calculate elevator deflection from the pitch rate and the vertical speed trend. If the aircraft is pitching nose up, the elevator should be trailing edge up. If pitching nose down, trailing edge down.
 
-Above the timeline bar, show event markers as colored circles or diamonds. Each marker represents a significant flight event. Colors follow the severity system: info events are white, caution events are amber, warning events are red. Hover over any marker to see a tooltip with the event name and time. Click any marker to jump immediately to that time.
-
-The playback position indicator should be a vertical line that spans from above the event markers down through the timeline bar. The indicator should be clearly visible against any background color. On either side of the indicator, show the elapsed time and the remaining time simultaneously.
-
-Add a waveform display for ATC/CVR audio above the event markers. This thin bar shows audio amplitude over time when audio data is available. You can see at a glance where there was a lot of radio communication and where there was silence.
+For the landing gear animation, create a multi-stage animation. When gear retraction is commanded, the gear doors open over 2 seconds, the gear struts retract over 6 seconds, and the doors close over 2 seconds. Total retraction time is 10 seconds. The animation uses the actual engineering data for A320 gear retraction timing which is available from aircraft maintenance manuals in the public domain. When the gear extends, the sequence reverses.
 
 ---
 
-# PART 4: RESEARCH INSTRUCTIONS
+## NEXT STEP 6: Fix the Cruise Altitude 3D View
+
+The black grid visible in image 2 is the most immediate visual embarrassment and must be fixed before any other visual work.
+
+### What Needs to Happen at Cruise Altitude
+
+When the aircraft is above 10,000 feet AGL, the 3D view must show a convincing high altitude environment. The sky above the aircraft should be a deep blue-indigo color that transitions to lighter blue at the horizon. Below the aircraft, the terrain should be visible from high above, looking like a satellite view. The flight path line should extend both ahead and behind the aircraft and be visible against the terrain below.
+
+To achieve this, the terrain rendering system must handle very large distances. When the camera is at 10,000 feet above the terrain, it can see terrain up to approximately 120 miles away. Loading terrain tiles for 120 miles in all directions at even moderate resolution would require thousands of tiles. Use a progressive resolution system where the immediately visible terrain in the center of the view uses high resolution tiles and the distant terrain uses very low resolution tiles. This is called a clipmap and is the standard approach for high altitude terrain rendering in flight simulators.
+
+Implement a far clip distance of 1000 kilometers at cruise altitude. Use logarithmic depth buffer to handle the enormous range of distances from 1 meter (near the aircraft) to 1000 kilometers (horizon). Standard depth buffers cannot handle this range without severe z-fighting artifacts.
 
 ---
 
-## 4.1 How to Research Aircraft Models
+## NEXT STEP 7: The Route Spike Problem — Smooth Flight Path
 
-Go to Sketchfab.com and use the search filters to find downloadable models with CC0 or CC-BY license. Search for Boeing 737, Airbus A320, commercial aircraft. When you find a candidate, check that the download includes a GLB or GLTF file, check the polygon count is under 200,000 for web performance, and check that the author has separated the control surfaces as individual mesh objects.
+The sudden direction changes in the flight path line are caused by directly connecting sequential GPS positions without considering the aircraft's physics. This must be completely redesigned.
 
-Go to NASA 3D Resources at nasa3d.arc.nasa.gov and search for aircraft models. NASA releases all their models as public domain. While most are spacecraft, they have some aviation research aircraft that can serve as references for model quality.
+### Catmull-Rom Spline Through Flight Path Points
 
-Go to the Google Model Repository through the Poly archive at poly.pizza and search for airplane. Many models here are CC0 licensed and web-optimized.
+Replace the linear connection of waypoints with a Catmull-Rom spline that passes through all the data points but creates smooth curves between them. A Catmull-Rom spline automatically calculates the tangent at each control point based on the neighboring points, which for flight path data produces naturally curved paths that respect the aircraft's momentum.
 
-Go to OpenGameArt.org and search for aircraft. Filter by license CC0 or CC-BY. Flight simulator community models are often very high quality with animated parts.
+For the three-dimensional flight path, the spline must operate in three dimensions simultaneously (latitude, longitude, altitude) so that altitude changes are also smoothly represented.
 
-Search GitHub with the queries: aircraft model glb gltf, airplane webgl model, flight simulator open source model. Look specifically for repositories that include animated models with gear, flaps, and control surfaces as separate objects.
+### Physics Validation of Path Curvature
 
-For each candidate model found, document the URL, license, format, approximate polygon count, whether control surfaces are separate objects, and whether it would be recognizable as a commercial airliner to a non-aviation audience.
+After generating the spline, validate that no section of the path implies a turn rate that exceeds the aircraft's maximum structural capability. For an Airbus A320 at cruise speed, the maximum bank angle is limited to 67 degrees by flight envelope protection. This corresponds to a maximum turn rate. If the raw flight data shows a heading change that would require exceeding this bank angle, the system should flag this as a data quality issue and smooth the path to the physically achievable maximum.
 
----
-
-## 4.2 How to Research Terrain Solutions
-
-Research these specific solutions in this order of preference.
-
-First investigate geo-three on GitHub at github.com/tentone/geo-three. This is a Three.js plugin specifically designed for globe and terrain visualization. It supports multiple tile providers and is the most direct integration path with a Three.js based application. Check if it supports Mapbox terrain-dem tiles as elevation source and satellite imagery as texture. Check the last commit date and open issues count.
-
-Second investigate Mapbox GL JS at github.com/mapbox/mapbox-gl-js. Mapbox has a generous free tier and their terrain implementation is production quality. The challenge is that Mapbox renders in its own WebGL context, so integration with a Three.js scene requires careful coordination. Research whether there are existing solutions for compositing Mapbox terrain with a Three.js scene.
-
-Third investigate CesiumJS at github.com/CesiumGS/cesium. CesiumJS is the most complete solution but also the heaviest. It includes terrain, satellite imagery, 3D buildings, and even Bing Maps integration. Research whether CesiumJS can be used as the primary 3D renderer for this application instead of Three.js.
-
-Fourth investigate the OpenTopography API which provides free SRTM elevation data without an API key for reasonable usage. This could be used to directly download elevation data for the flight area and build a custom terrain mesh.
-
-For each solution document the free tier limits, whether an API key is required, the terrain resolution available for free, the satellite imagery quality, and whether the library is actively maintained.
+For the Cactus 1549 emergency turn, the data shows the aircraft turning approximately 120 degrees from its departure heading to align with the Hudson River. At 210 knots (the approximate speed at impact) with a bank angle of approximately 30 degrees, this turn would require approximately 35 seconds to complete with a radius of approximately 0.8 nautical miles. The flight path visualization must show this as a sweeping curved arc, not a sudden angular change in direction.
 
 ---
 
-## 4.3 How to Research Airport Data
+## NEXT STEP 8: Integrate Reference Tool Features (Images 3 and 4)
 
-Visit ourairports.com/data and download the complete datasets. There are CSV files for airports, runways, navaids, and frequencies. The airports.csv file contains ICAO codes, names, latitude, longitude, and elevation. The runways.csv file contains exact threshold coordinates for both runway ends, runway width, and surface type. These are freely available with no restrictions.
+Looking carefully at the reference images, there are specific features that must be replicated.
 
-Visit the OpenStreetMap Overpass API at overpass-turbo.eu. Search for aeroway data in the area of any major airport. Aeroway is the OSM tag for aviation infrastructure including runways, taxiways, aprons, terminal buildings, and hangars. This data can be used to generate more complete airport scenery than the ourairports data alone provides.
+### From Reference Image 3 (Professional FDR Tool)
 
-Research whether any existing GitHub projects have already converted OpenStreetMap aeroway data into Three.js compatible geometry. Search for: osm aeroway three.js, airport scenery webgl, openstreetmap airport 3d.
+The flight path shown in image 3 as a yellow line is visible against the sky and terrain simultaneously, meaning the line has proper depth representation. The camera is positioned to show both the horizon ahead and the terrain below. The aircraft model is large enough to see clearly and is shown against a sky background rather than floating in a void. The charts at the bottom are synchronized with the 3D view, evidenced by the annotations showing TAKE OFF, INITIAL CLIMB, and CLIMB as labeled regions.
 
----
+Replicate this by ensuring the camera default position in chase mode places the horizon in approximately the upper one-third of the 3D view, with terrain visible in the lower two-thirds. This is how pilots see the world and how the 3D view should be framed.
 
-# PART 5: ARCHITECTURE INSTRUCTIONS
+### From Reference Image 4 (ATSB Accident Animation)
 
----
+Image 4 shows several features that the current application lacks entirely. The top-right corner shows a 2D airport diagram minimap. This is essential context for ground operations and approach phases. Implement this as a 2D canvas overlay on the 3D view showing the airport from above with the aircraft icon tracking through it.
 
-## 5.1 State Management Architecture
+The instrument panel in image 4 shows analog-style instruments including an airspeed indicator, altimeter, and attitude indicator with physical needle and pointer graphics. While the current app has digital tape displays (which are actually more modern and accurate), having the option to switch to analog instrument style would be valuable for representing older aircraft or for users who prefer the analog presentation.
 
-Design the application state as three distinct layers that never mix.
-
-The flight data layer is immutable. Once a flight is loaded, the raw data never changes. It is stored in memory as a typed array for performance. All 3601 samples are loaded at once. The state for this layer contains the raw samples array, the events array, the ATC messages array, and the flight metadata.
-
-The playback state layer is mutable and changes many times per second. It contains the current playback time as a floating point number of seconds from the start, the playback speed multiplier, whether playback is running or paused, and the current interpolated flight sample computed from the raw data at the current time.
-
-The UI state layer is independent of the flight data. It contains which panels are visible, the current layout preset, which camera mode is active, which chart parameters are selected, and the current zoom range for charts. UI state is saved to localStorage so the user's preferences persist across sessions.
-
-The interpolation system is the most performance-critical part of the application. At any given playback time, you must find the two nearest raw samples and compute the interpolated values. For most parameters this is linear interpolation. For heading, use circular interpolation that handles the 359 to 1 degree transition correctly. For position, use geodetic interpolation that handles the curvature of the earth for long flights.
+The text overlay in image 4 shows the UTC time, a countdown timer, and important notes about data quality and assumptions. The current application shows UTC time but lacks the countdown to specific events and lacks data quality warnings. Add a data quality indicator that shows what percentage of parameters have valid data versus estimated values.
 
 ---
 
-## 5.2 Rendering Architecture
-
-Separate the rendering into three completely independent layers that composite together.
-
-The terrain and scenery layer runs at 30fps and renders to its own offscreen canvas. This layer changes slowly as the aircraft moves and does not need 60fps. It handles terrain tiles, airport geometry, and the sky system.
-
-The aircraft and flight path layer runs at 60fps and renders the moving aircraft model, its shadow, the flight path line, and any dynamic effects like contrails or engine exhaust. This is the most important layer to be smooth.
-
-The UI overlay layer runs at 60fps and renders the PFD, chart crosshairs, info overlays, and any 2D elements that sit on top of the 3D scene. This layer uses HTML Canvas and SVG rather than WebGL.
-
-Compositing these three layers happens in the main render loop using CSS layering and canvas compositing. The terrain layer sits at the back. The aircraft layer sits in the middle. The UI overlay sits on top.
-
-This separation has important performance benefits. When you are zoomed out in orbit mode looking at the whole flight path, the terrain can render at lower resolution because the camera is far away. When you are in cockpit view, the terrain near the aircraft renders at full resolution but you do not need to render terrain that is behind the aircraft. The separation makes these optimizations straightforward to implement.
+# PART 3: COMPREHENSIVE SARAN LIST
 
 ---
 
-# PART 6: IMPLEMENTATION INSTRUCTIONS PER COMPONENT
+## Immediate Actions Required (This Week)
+
+Remove the fake texture terrain immediately and replace it with the Mapbox terrain integration. This is non-negotiable and must be the very first technical change made. Nothing else should be done before real terrain is working.
+
+Fix the cruise altitude black void view immediately after terrain. The application must never show a black grid wireframe as the primary 3D view. If terrain tiles fail to load, show a simple blue sky above and a solid brown plane below, which is at least a plausible environment.
+
+Fix the flight path sudden direction changes by implementing Catmull-Rom spline interpolation. This change is purely mathematical and requires no additional assets or API integrations.
 
 ---
 
-## 6.1 Top Navigation Bar Implementation
+## Short Term (Next Two Weeks)
 
-Remove the large chunky top bar and replace it with a single thin bar that is 48 pixels tall. On the left side put the application logo as a small icon with the flight identifier (CACTUS 1549) and route (KLAX / KSFO) as text. In the center put the view mode tabs but style them as underlined text tabs rather than pill buttons. On the right put the session controls including a settings gear icon, a share icon, a fullscreen icon, and a user avatar if authentication is implemented.
+Implement the predictive banking system for turns. Begin rolling the aircraft model into bank angle before the heading actually changes in the data.
 
-The flight identifier text should be interactive. Clicking it opens a flight selector modal where you can load a different flight from the sample library or upload your own data file.
+Implement basic atmospheric haze. Even without a full scattering model, adding a simple fog effect that increases with distance and changes color based on time of day would dramatically improve the sense of being in a real atmosphere.
 
----
+Add a basic cloud layer. Start with a single flat cloud deck at a configurable altitude. Use a tiling cloud texture applied to a large plane mesh at the appropriate altitude. This is a 2-hour implementation that dramatically improves the atmosphere.
 
-## 6.2 Left PFD Panel Implementation
-
-Rebuild the entire PFD as a single Canvas element that draws all instruments. The canvas should be exactly 380 pixels wide to match a real aircraft display aspect ratio.
-
-Draw the instruments in this order from back to front. First draw the ADI background (sky and ground split by horizon). Second draw the pitch ladder lines. Third draw the bank angle arc and tick marks. Fourth draw the fixed aircraft symbol in the center. Fifth draw the flight director bars if active. Sixth draw the slip indicator. Seventh draw the speed tape. Eighth draw the altitude tape. Ninth draw the heading arc. Tenth draw the vertical speed indicator.
-
-Each draw operation must check the current flight data values and update accordingly. The canvas should be completely redrawn every animation frame during playback. Do not try to do partial updates as this adds complexity without meaningful performance benefit given Canvas 2D performance characteristics.
-
-Below the main ADI and tape displays, add a section for engine instruments. Draw the N1 gauges as arc gauges with the needle pointing to the correct value. The arc background shows the color bands. The needle is a thin line from the center of the arc to the perimeter. Display the digital value in the center of each gauge.
-
-Below the engine gauges, add the status annunciator panel. Show GEAR with a gear icon that shows the gear in the down position (triangle pointing down with lines representing struts) or up position. Show FLAP with a wing icon that shows the flap angle. Show RADIO ALT with the current radar altitude in large numbers that turn amber below 1000 feet and red below 500 feet.
+Replace the aircraft model with one that has animated control surfaces. Source a suitable GLB model with proper part hierarchy and integrate the animation system.
 
 ---
 
-## 6.3 Central 3D Viewport Implementation
+## Medium Term (Next Month)
 
-The 3D viewport is the application's heart. It must be implemented with the following priorities in order: correctness of position and orientation, visual quality of terrain, visual quality of aircraft, visual quality of sky, performance.
+Implement the full airport scenery pipeline using ourairports.com and OpenStreetMap data. Build the procedural runway marking generator. Add runway lighting for night scenarios.
 
-Set up the Three.js renderer with these specific settings. Enable antialiasing. Set the pixel ratio to match the device pixel ratio but cap it at 2 for performance. Enable physically correct lighting. Set the tone mapping to ACES Filmic for cinematic look. Set the shadow map to PCF soft shadows.
+Implement the full cloud volume system with clouds that the aircraft can fly through and that reduce visibility appropriately.
 
-Set up the scene with a proper coordinate system. Convert from geographic coordinates (latitude, longitude, altitude) to a local East-North-Up coordinate system centered on the airport. For flights longer than 500 miles, account for earth curvature using a proper geodetic conversion.
+Implement the full atmospheric scattering shader for realistic sky at all altitudes.
 
-Load the aircraft model with an async loading queue. Show a loading indicator while the model loads. Once loaded, position and orient the model to exactly match the current flight data. The model's local Y axis points up, X axis points right, and negative Z axis points forward (into the screen). Apply the aircraft's pitch, roll, and heading as rotation values in the correct order: yaw (heading) first around Y axis, pitch around X axis, roll around Z axis.
-
-For each control surface, find the corresponding mesh in the loaded model by name. Apply rotation to that mesh based on the current flight data value. The rotation axis and range of motion must match real aircraft aerodynamic limits.
+Implement the multi-scale terrain system for seamless transitions from ground level to cruise altitude view.
 
 ---
 
-## 6.4 Camera System Implementation
+## Long Term (Next Quarter)
 
-Each camera mode must feel distinctly different and serve a specific purpose.
+Integrate real historical weather data. For Cactus 1549 on January 15, 2009, historical METAR data is available from NOAA. Show the actual weather conditions that existed that morning including the temperature, visibility, and wind.
 
-Chase camera follows behind the aircraft at a configurable distance and height offset. The camera position is not attached rigidly to the aircraft but lags behind using spherical linear interpolation. This creates the natural camera shake seen in chase plane footage. The camera always looks toward the aircraft position. The distance and height should be configurable with sliders in the camera control panel.
+Implement the VR mode properly using WebXR. The existing Enter VR button in the interface should work with both standalone VR headsets (Meta Quest) and PC VR headsets (Valve Index). In VR the user should be able to look around the cockpit environment and see the instruments, terrain, and sky in true stereoscopic 3D.
 
-Cockpit camera places the viewpoint inside the cockpit at the approximate eye position of the captain. The camera pitches and rolls with the aircraft exactly. The heading changes with the aircraft. This is the most immersive mode and should include a basic cockpit frame visible in the peripheral vision to give a sense of enclosure.
+Implement multi-flight comparison where two different flights are shown simultaneously in the same 3D world, with both aircraft models visible and their flight paths shown in different colors. This is invaluable for comparing normal flights against accident flights.
 
-Cinematic camera is the most complex. It should automatically select and smoothly transition between a series of pre-calculated interesting viewpoints. These include an ahead view from below and in front of the aircraft looking back at it, a side view showing the profile of the aircraft against sky and terrain, a wing tip view looking along the wing toward the fuselage, and a high angle view looking down at the aircraft against the terrain below. The camera transitions should be smooth and take 3 to 5 seconds each. The selection of which viewpoint to show should be based on what is dramatically interesting at that moment. During takeoff show the ahead view. During banking turns show the wing tip view. During climb show the profile view.
-
-Tower camera places the camera at the airport control tower height at the airport reference point. The camera tracks the aircraft smoothly. As the aircraft moves away and the angular size decreases, the field of view narrows to simulate a zoom lens effect. When the aircraft is within 5 miles, the field of view is 60 degrees. When the aircraft is 20 miles away, the field of view narrows to 15 degrees.
-
-Orbit camera is user-controlled free orbit around the aircraft's current position. Implement this with the OrbitControls from Three.js Drei. Set the target to update every frame to follow the aircraft while keeping the offset angle that the user has set. Allow the user to pan to look around the aircraft's environment. Implement momentum so that when you release the mouse, the camera continues to slowly rotate and then decelerates.
+Implement AI-generated narrative that reads the flight data and automatically writes an investigator-style description of what happened, similar to how a CVR factual report reads. This narrative would play synchronized with the 3D replay.
 
 ---
 
-## 6.5 Charts Panel Implementation
+## The Single Most Important Principle
 
-Build the charts using uPlot for performance. uPlot can render tens of thousands of data points in under 16 milliseconds which is essential for smooth chart interaction with full resolution flight data.
-
-Create a chart manager that maintains state for all visible charts and handles their synchronization. When the user hovers over any chart, the manager receives the time value at the cursor position and broadcasts it to all other charts simultaneously. All charts then draw their crosshair at that exact time position.
-
-For chart zoom, implement a brush interaction where the user clicks and drags on any chart to select a time range. All charts zoom to that range simultaneously. Show the zoom level ratio in the toolbar. Add a reset zoom button.
-
-For the altitude profile chart specifically, implement terrain profile rendering under the altitude line. After loading terrain data for the flight area, sample the terrain elevation at each data point's lat/lon position. Draw this as a filled brown area from zero to terrain elevation. Draw the aircraft altitude as a blue line above it. The gap between the terrain profile and the altitude line represents terrain clearance. Color this gap green when clearance is more than 2000 feet, amber between 500 and 2000 feet, and red below 500 feet.
-
----
-
-## 6.6 ATC Transcript Panel Implementation
-
-Build the transcript as a virtualized list for performance with long transcripts. Use a virtualization approach where only the messages currently visible on screen are rendered as DOM elements. This means a transcript with 10,000 messages performs identically to one with 33 messages.
-
-During playback, calculate which message is current at the current playback time. Automatically scroll the list so the current message is visible. Apply a distinct highlight style to the current message: slightly brighter background, colored left border matching the speaker color, and a subtle glow effect.
-
-Add a search bar at the top of the panel. As the user types, filter the list to show only messages matching the search term. Highlight the matching text within each message. Show a count of results found.
-
-Add speaker filter buttons below the search bar. One button per speaker type (ATC, CAPT, FO, FA, OTHER). Buttons are toggles. Inactive speaker types are hidden from the list.
-
-When a message is clicked, the playback timeline jumps to the timestamp of that message. Add a subtle click animation to confirm the interaction.
-
----
-
-# PART 7: VISUAL DESIGN SYSTEM
-
----
-
-## 7.1 Typography Instructions
-
-Use only two typefaces in the entire application. For all instrument data displays (PFD values, chart axis labels, data readouts) use a monospace font because monospace ensures that numbers of the same width do not cause layout shifts as values change. JetBrains Mono or Source Code Pro are excellent choices, both freely available.
-
-For all UI text (panel titles, button labels, transcript text) use a humanist sans-serif. Inter is the standard choice for data-heavy applications because it was specifically designed for screen readability at small sizes. It is available for free from Google Fonts.
-
-Never use a decorative or display typeface anywhere in this application. Aviation tools must project seriousness and precision.
-
-Establish a type scale with these specific sizes. The smallest readable text for dense data labels is 11 pixels. Standard body text and button labels are 13 pixels. Subheadings and panel titles are 15 pixels. Section headings are 17 pixels. The callsign and flight identifier in the top bar are 19 pixels. Large instrument readouts like the digital airspeed or altitude are 28 to 36 pixels in the monospace font.
-
----
-
-## 7.2 Spacing and Density Instructions
-
-Aviation software is information-dense by nature. Pilots need to read multiple parameters simultaneously without their eyes moving far. Respect this by designing for density rather than spaciousness.
-
-Establish an 8-pixel grid as your base unit. All spacing, padding, margin, and sizing values should be multiples of 4 pixels (4, 8, 12, 16, 24, 32, 48, 64). Never use odd numbers or numbers not divisible by 4 for spacing values.
-
-Within instrument panels, use 8 pixels of padding inside the panel border. Between adjacent data values, use 4 pixels of space. Between different instrument groups within a panel, use 16 pixels. Panel borders themselves are 1 pixel, solid, in a mid-dark gray.
-
-Never add spacing for aesthetics alone. Every millimeter of screen real estate in an aviation application should show data. The design goal is maximum information density while maintaining readability, not generous whitespace.
-
----
-
-## 7.3 Animation Instructions
-
-All animations in this application must be purposeful and convey information. Never animate for decoration.
-
-The aircraft model movement must be smooth even when the underlying data is at 1Hz sample rate. Implement interpolation at the rendering level so the aircraft appears to move continuously at 60fps even though data only updates once per second.
-
-Panel transitions (showing or hiding panels) should be 150 milliseconds with an ease-out curve. This is fast enough to not feel slow but slow enough that the user can track where content went.
-
-The playback cursor on the timeline should move with pixel-perfect precision at all playback speeds. Even at 16x speed the cursor should appear smooth because it is calculated from elapsed time rather than stepped frame by frame.
-
-ATC message highlights should appear instantly when the current time passes the message timestamp. Do not animate the highlight appearance. In aviation data replay, precision timing is more important than smooth transitions.
-
-Chart crosshairs must appear and move at 60fps. Any lag in the crosshair makes chart interaction feel unresponsive. Implement crosshair drawing at the canvas level rather than as DOM elements.
-
----
-
-# PART 8: DATA LAYER INSTRUCTIONS
-
----
-
-## 8.1 Flight Data Format Specification
-
-Define a canonical JSON format that this application natively uses. All other formats (CSV, KML, GPX, X-Plane FDR) are converted to this format on import.
-
-The top-level object contains: flight object with metadata, samples array with flight parameter data, events array with significant occurrences, and transcript array with ATC and CVR messages.
-
-The flight metadata object contains: id as a unique string, callsign as the official radio callsign, origin and destination as ICAO codes, departure time as ISO 8601 UTC string, aircraft type as ICAO type code (B737, A320, etc), registration as the aircraft tail number, airline as the operator name, and source as where the data came from.
-
-Each sample in the samples array contains all the flight parameters at one moment in time. The timestamp is a floating point number of seconds from the departure time. All parameters are in aviation standard units: altitude in feet, speed in knots, angles in degrees, vertical speed in feet per minute, engine values in percent.
-
-Each event in the events array contains: timestamp, type as a string from a defined enum, description as human readable text, severity as info, caution, or warning, and optionally a value with units relevant to the event type.
-
-Each message in the transcript array contains: timestamp, speaker as a string identifying who spoke, text as what was said, and optionally frequency as the radio frequency used and audio file reference if audio is available.
-
----
-
-## 8.2 Data Import Instructions
-
-Implement a file upload system that accepts multiple formats and converts them automatically.
-
-For CSV files, detect the column headers and map them to the canonical format. Handle variations in column naming (IAS vs airspeed vs indicated_airspeed vs kias). Handle different timestamp formats (seconds, HH:MM:SS, Unix timestamp, ISO 8601).
-
-For KML files, parse the track coordinates to get position data. KML files from Google Earth often have altitude included. Derive heading from the bearing between consecutive points. Note that KML files typically do not include detailed flight parameters beyond position so most instrument data will not be available.
-
-For GPX files, similar processing to KML. GPX is common export from GPS tracking devices.
-
-After import, run a validation pass that checks for: missing required parameters, physically impossible values (airspeed above 700 knots for subsonic aircraft, altitude below airport elevation during ground phases), gaps in the data longer than 10 seconds that suggest missing samples, and inconsistencies between parameters (gear showing up while airspeed is below ground roll speed).
-
-Show the user a data quality report after import that summarizes what was found, what was corrected, and what assumptions were made.
-
----
-
-# PART 9: PERFORMANCE INSTRUCTIONS
-
----
-
-## 9.1 Loading Performance
-
-The application must feel responsive from the first second of loading. Implement a progressive loading strategy.
-
-When the page first loads, show the application shell immediately with all panels visible but showing skeleton loading states. The skeleton states are gray boxes where content will appear, with a subtle shimmer animation.
-
-Load the flight data first as it is the smallest file and enables the timeline and charts to be populated within the first second. The charts can render with just the flight data, no 3D assets required.
-
-Load the terrain tiles for the starting airport in the background. Show a flat colored plane as a placeholder while terrain loads. When the terrain arrives, fade it in over 500 milliseconds.
-
-Load the aircraft model in the background. Show a simple geometric placeholder (a white cone) while the model loads. When the model arrives, fade it in over 300 milliseconds.
-
-Implement service worker caching so that on subsequent visits, all assets are served from the local cache and the application loads in under one second.
-
----
-
-## 9.2 Runtime Performance
-
-During playback at any speed, the application must maintain 60 frames per second on a mid-range laptop with integrated graphics.
-
-The most expensive operation is terrain tile management. Implement a tile culling system that only renders tiles within the camera frustum. Tiles behind the camera are unloaded from GPU memory. Tiles at the edge of the visible area are kept in CPU memory but not uploaded to GPU until the camera moves toward them.
-
-The second most expensive operation is the aircraft model with animations. Limit the animation system to 30Hz instead of 60Hz. Interpolate the animation values between frames so movement appears smooth. This halves the cost of animation updates.
-
-The PFD canvas rendering is expensive because it redraws everything every frame. Profile which instruments change most frequently and implement dirty checking for those that change rarely. The compass and heading tape change every frame. The altitude tape changes every frame. The flap position indicator may not change for the entire flight. Only redraw the elements that have changed values.
-
----
-
-# PART 10: DEPLOYMENT INSTRUCTIONS
-
----
-
-## 10.1 Build Configuration
-
-Configure Vite to produce an optimized production build. Enable code splitting so that the Three.js bundle, the chart library bundle, and the application code are separate files that can be loaded in parallel. Configure tree shaking to eliminate unused code from all libraries.
-
-Set up environment variables for API keys (Mapbox, Cesium Ion). Never commit API keys to version control. Use the environment variable system of the deployment platform.
-
-Configure asset compression using Brotli compression which achieves 20 to 30 percent better compression than gzip for JavaScript files. Most modern CDNs support Brotli.
-
----
-
-## 10.2 Deployment to Vercel
-
-Vercel is the recommended deployment platform because it provides automatic HTTPS, global CDN, and generous free tier.
-
-Create a vercel.json configuration file that specifies the build command, output directory, and environment variable names. Set cache control headers for static assets to one year (the Vite build system adds content hashes to filenames so this is safe). Set cache control for the HTML entry point to no-cache so new deployments are immediately visible.
-
-Configure Vercel edge functions if you need to proxy terrain tile requests to avoid CORS issues with terrain data providers. Edge functions run at the CDN edge closest to the user which minimizes latency.
-
----
-
-## 10.3 Documentation Requirements
-
-Write a README that serves as both a quick start guide for developers and a feature explanation for users.
-
-The README must include: a screenshot or GIF of the application running (create this after deployment), a one paragraph description of what the application does and who it is for, a five minute quick start guide for developers to get the application running locally, a complete list of all features organized by panel, a data format specification with a minimal example JSON file, an explanation of how to load a custom flight data file, a list of all keyboard shortcuts, information about what API keys are needed and how to get them for free, a troubleshooting section for the five most common setup problems, and attribution for all third party assets including model sources, terrain data providers, and open source libraries used.
-
----
-
-# FINAL PRIORITY LIST
-
-```
-IMMEDIATE (Do First):
-══════════════════════════════════════════════════════════
-
-Priority 1 → Redesign the layout system with resizable panels
-Priority 2 → Implement proper terrain with elevation and satellite imagery
-Priority 3 → Implement proper PFD with all instruments accurate
-Priority 4 → Add event markers to timeline
-Priority 5 → Add altitude chart as primary chart
-
-HIGH (Do Second):
-══════════════════════════════════════════════════════════
-
-Priority 6  → Replace aircraft model with animated 3D GLB
-Priority 7  → Implement sky system with time-of-day
-Priority 8  → Add airport scenery (runways, taxiways)
-Priority 9  → Implement synchronized chart crosshairs
-Priority 10 → Add ATC audio playback capability
-
-MEDIUM (Do Third):
-══════════════════════════════════════════════════════════
-
-Priority 11 → Implement all camera modes properly
-Priority 12 → Add search to ATC transcript
-Priority 13 → Add data import for CSV and KML formats
-Priority 14 → Implement chart zoom with brush selection
-Priority 15 → Add minimap overlay on 3D view
-
-POLISH (Do Last):
-══════════════════════════════════════════════════════════
-
-Priority 16 → Implement VR mode
-Priority 17 → Add flight comparison mode
-Priority 18 → Add guided tour mode for public audience
-Priority 19 → Add PDF report export
-Priority 20 → Add share link generation
-```
-
----
-
-> **This document contains everything needed to take the FlightReplay 3D application from its current basic state to a production-quality aviation data visualization tool. Follow each section in order. Do not skip sections. Every criticism listed has a corresponding solution in the saran section. Every solution has implementation instructions in Part 6. Begin with Part 4 research, then Part 5 architecture, then Part 6 implementation in priority order.**
+Every decision, every technical choice, every feature addition must serve the core question: does this help the user understand what happened during this flight, why it happened, and what the pilots experienced? If a feature does not serve this question, it should not be built. If it does serve this question, it must be built to the highest possible quality. A flight replay tool that shows fictional geography is not a flight replay tool. It is a flight data viewer with a 3D decoration. The goal is to build a true flight replay tool where the geography is real, the physics are accurate, the atmosphere is present, and the result genuinely transports the viewer to that moment in aviation history.

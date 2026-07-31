@@ -59,7 +59,11 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
 
   const pathGeometry = useMemo(() => {
     if (pathPoints.length < 2) return null;
-    return new THREE.BufferGeometry().setFromPoints(pathPoints);
+    if (pathPoints.length < 4) return new THREE.BufferGeometry().setFromPoints(pathPoints);
+    // Smooth CatmullRom Curve for smooth flight trajectories with proper turn radii
+    const curve = new THREE.CatmullRomCurve3(pathPoints, false, "catmullrom", 0.15);
+    const curvePoints = curve.getPoints(pathPoints.length * 4);
+    return new THREE.BufferGeometry().setFromPoints(curvePoints);
   }, [pathPoints]);
 
   const progressGeometry = useMemo(() => {
@@ -115,10 +119,16 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
     );
 
     let wheelAltitudeM = y;
+    let gearCompressionOffset = 0;
+
     if (!isNaN(sample.radioAlt) && sample.radioAlt < 100) {
       wheelAltitudeM = sample.radioAlt * 0.3048;
+      if (sample.radioAlt < 5) {
+        // Weight on wheels gear compression: strut compresses down by 0.8m when on ground
+        gearCompressionOffset = -0.8;
+      }
     }
-    const safeY = Math.max(wheelAltitudeM, 0) + MODEL_CG_HEIGHT;
+    const safeY = Math.max(wheelAltitudeM, 0) + MODEL_CG_HEIGHT + gearCompressionOffset;
 
     groupRef.current.position.set(x, safeY, z);
 
@@ -335,10 +345,11 @@ export function FlightScene({ samples, frame, comparisonSamples, useRealTerrain,
       </button>
       <Canvas
         shadows
-        camera={{ fov: 55, near: 0.5, far: 50000, position: [90, 38, 90] }}
+        camera={{ fov: 55, near: 0.5, far: 100000, position: [90, 38, 90] }}
         gl={{ antialias: true, powerPreference: "high-performance" }}
         dpr={[1, 2]}
       >
+        <fog attach="fog" args={["#a0c4ff", 3000, 45000]} />
         <XR store={store}>
           <Suspense fallback={null}>
             <AtmosphericSky samples={samples} frame={frame} flightDate={d} />

@@ -134,6 +134,12 @@ export function RealTerrain({ samples, frame }: { samples: FlightSample[]; frame
 
   return (
     <group>
+      {/* Infinite High-Altitude Horizon Disc to eliminate black voids at cruise altitude */}
+      <mesh position={[0, -10, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <circleGeometry args={[120000, 64]} />
+        <meshStandardMaterial color="#2d3748" roughness={0.9} />
+      </mesh>
+
       {tiles.map(t => {
         if (!t.satTex || !t.elTex) return null;
         return (

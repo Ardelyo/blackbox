@@ -276,10 +276,10 @@ export function resolveAttitude(
     pitch = !isNaN(recordedPitch) ? recordedPitch : 0;
   }
 
-  // --- ROLL (TILTING) ---
-  // Compute turning rate over central difference window
-  const tLookback = Math.max(0, target - 1.5);
-  const tLookahead = Math.min(samples[samples.length - 1].t, target + 1.5);
+  // --- ROLL (TILTING WITH LOOKAHEAD) ---
+  // Read ahead 2.5 seconds to predict upcoming heading changes & roll into the turn BEFORE the turn starts!
+  const tLookback = Math.max(0, target - 1.0);
+  const tLookahead = Math.min(samples[samples.length - 1].t, target + 3.0); // 3-second lookahead
   const sBack = findSampleAt(samples, tLookback) ?? a;
   const sFwd = findSampleAt(samples, tLookahead) ?? b;
   let hBack = !isNaN(sBack.heading) ? sBack.heading : trackHeading(sBack.lat, sBack.lon, a.lat, a.lon);
@@ -298,7 +298,7 @@ export function resolveAttitude(
   let roll: number;
   if (!isNaN(physicsRoll) && Math.abs(physicsRoll) > 0.1) {
     if (!isNaN(recordedRoll) && Math.abs(recordedRoll) > 1.0) {
-      // Blend recorded roll with physics-calculated bank angle for smooth natural tilting
+      // Blend recorded roll with predictive physics-calculated bank angle
       roll = recordedRoll * 0.3 + physicsRoll * 0.7;
     } else {
       roll = physicsRoll;
