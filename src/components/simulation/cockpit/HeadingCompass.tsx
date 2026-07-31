@@ -40,8 +40,8 @@ export function HeadingCompass({ heading, size = 220 }: HeadingCompassProps) {
         width,
         height,
         position: "relative",
-        background: "#0a0e14",
-        border: "1px solid #1f2937",
+        background: "#0D1117",
+        border: "1px solid #1F2937",
         borderRadius: 4,
         overflow: "hidden",
         fontFamily: "monospace",
@@ -49,7 +49,7 @@ export function HeadingCompass({ heading, size = 220 }: HeadingCompassProps) {
     >
       <svg width={width} height={height} style={{ position: "absolute", inset: 0 }}>
         {/* Background */}
-        <rect x={0} y={0} width={width} height={height} fill="#0a0e14" />
+        <rect x={0} y={0} width={width} height={height} fill="#0D1117" />
 
         {/* Ticks */}
         {ticks.map((t, i) => (
@@ -66,7 +66,7 @@ export function HeadingCompass({ heading, size = 220 }: HeadingCompassProps) {
               <text
                 x={t.x}
                 y={t.major ? (t.label.length === 1 ? 50 : 46) : 44}
-                fill={t.label.length === 1 ? "#fbbf24" : "#e5e7eb"}
+                fill={t.label.length === 1 ? "#fbbf24" : "#ffffff"}
                 fontSize={t.label.length === 1 ? 14 : 10}
                 fontWeight={t.label.length === 1 ? "bold" : "normal"}
                 textAnchor="middle"
@@ -80,9 +80,9 @@ export function HeadingCompass({ heading, size = 220 }: HeadingCompassProps) {
         {/* Center pointer triangle */}
         <polygon
           points={`${width / 2},4 ${width / 2 - 6},0 ${width / 2 + 6},0`}
-          fill="#fbbf24"
+          fill="#ffffff"
         />
-        <line x1={width / 2} y1={4} x2={width / 2} y2={height - 6} stroke="#fbbf24" strokeWidth={1} strokeDasharray="2,2" opacity={0.5} />
+        <line x1={width / 2} y1={4} x2={width / 2} y2={height - 6} stroke="#ffffff" strokeWidth={1} strokeDasharray="2,2" opacity={0.5} />
       </svg>
 
       {/* Current heading readout */}
@@ -92,9 +92,9 @@ export function HeadingCompass({ heading, size = 220 }: HeadingCompassProps) {
           top: 32,
           left: "50%",
           transform: "translateX(-50%)",
-          background: "#000",
-          border: "1px solid #fbbf24",
-          color: "#fbbf24",
+          background: "#161B22",
+          border: "1px solid #ffffff",
+          color: "#ffffff",
           fontSize: 13,
           fontWeight: "bold",
           padding: "0 8px",

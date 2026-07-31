@@ -2,7 +2,10 @@
 
 import { useMemo, useRef, useEffect, Suspense } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { createXRStore, XR } from "@react-three/xr";
 import { OrbitControls } from "@react-three/drei";
+
+const store = createXRStore();
 import * as THREE from "three";
 import type { FlightSample } from "@/lib/types";
 import { LocalFrame } from "@/lib/simulation/geodesy";
@@ -15,13 +18,15 @@ import {
 } from "@/lib/simulation/attitude";
 import { GLTFAircraft } from "./GLTFAircraft";
 import { AtmosphericSky } from "./AtmosphericSky";
-import { SyntheticTerrain } from "./SyntheticTerrain";
 import { RealTerrain } from "./RealTerrain";
+import { SyntheticTerrain } from "./SyntheticTerrain";
+import { Airport } from "./Airport";
 import { usePlaybackStore } from "@/store/playbackStore";
 
 interface SceneProps {
   samples: FlightSample[];
   frame: LocalFrame;
+  comparisonSamples?: FlightSample[];
 }
 
 function headingForwardVec(headingDeg: number): THREE.Vector3 {
@@ -146,7 +151,7 @@ function AnimatedAircraft({ samples, frame }: { samples: FlightSample[]; frame: 
   return (
     <>
       <group ref={groupRef}>
-        <GLTFAircraft enginePower={enginePower} showTrail={showEngineTrail} />
+        <GLTFAircraft samples={samples} enginePower={enginePower} showTrail={showEngineTrail} />
       </group>
 
       {pathGeometry && (
@@ -310,26 +315,47 @@ function MasterCameraController({ samples, frame }: { samples: FlightSample[]; f
 interface FlightSceneProps extends SceneProps {
   useRealTerrain: boolean;
   timeOfDay: number;
+  flightDate?: Date;
+  airportIcao?: string;
 }
 
-export function FlightScene({ samples, frame, useRealTerrain, timeOfDay }: FlightSceneProps) {
+export function FlightScene({ samples, frame, comparisonSamples, useRealTerrain, timeOfDay, flightDate, airportIcao }: FlightSceneProps) {
+  const d = flightDate || new Date();
+  if (timeOfDay !== undefined) {
+    d.setHours(Math.floor(timeOfDay), (timeOfDay % 1) * 60);
+  }
+
   return (
-    <Canvas
-      shadows
-      camera={{ fov: 55, near: 0.5, far: 50000, position: [90, 38, 90] }}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
-      dpr={[1, 2]}
-    >
-      <Suspense fallback={null}>
-        <AtmosphericSky timeOfDay={timeOfDay} showClouds />
-        {useRealTerrain ? (
-          <RealTerrain samples={samples} frame={frame} />
-        ) : (
-          <SyntheticTerrain samples={samples} frame={frame} />
-        )}
-        <AnimatedAircraft samples={samples} frame={frame} />
-        <MasterCameraController samples={samples} frame={frame} />
-      </Suspense>
-    </Canvas>
+    <>
+      <button 
+        onClick={() => store.enterVR()}
+        className="absolute top-2 left-2 z-50 px-3 py-1 bg-avionic-header border border-avionic-active text-avionic-current rounded text-[10px] font-mono hover:bg-avionic-active transition-all shadow-lg"
+      >
+        ENTER VR
+      </button>
+      <Canvas
+        shadows
+        camera={{ fov: 55, near: 0.5, far: 50000, position: [90, 38, 90] }}
+        gl={{ antialias: true, powerPreference: "high-performance" }}
+        dpr={[1, 2]}
+      >
+        <XR store={store}>
+          <Suspense fallback={null}>
+            <AtmosphericSky samples={samples} frame={frame} flightDate={d} />
+            {useRealTerrain ? (
+              <RealTerrain samples={samples} frame={frame} />
+            ) : (
+              <SyntheticTerrain samples={samples} frame={frame} />
+            )}
+            {airportIcao && <Airport airportIcao={airportIcao} frame={frame} />}
+            <AnimatedAircraft samples={samples} frame={frame} />
+            {comparisonSamples && (
+              <AnimatedAircraft samples={comparisonSamples} frame={frame} />
+            )}
+            <MasterCameraController samples={samples} frame={frame} />
+          </Suspense>
+        </XR>
+      </Canvas>
+    </>
   );
 }

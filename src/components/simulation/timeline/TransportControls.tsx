@@ -11,9 +11,9 @@ import { Play, Pause, FastForward, Rewind, Repeat, SkipBack, StepBack, StepForwa
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
 
 const SEVERITY_COLOR: Record<EventSeverity, string> = {
-  info: "#3b82f6",
-  warning: "#fbbf24",
-  critical: "#ef4444",
+  info: "#06b6d4",     // cyan
+  warning: "#fbbf24",  // amber
+  critical: "#ef4444", // red
 };
 
 /** Transport controls: play/pause, speed, scrubber, event markers, time display. */
@@ -31,6 +31,8 @@ export function TransportControls() {
   } = usePlaybackStore();
 
   const scrubberRef = useRef<HTMLDivElement>(null);
+
+  const hoverTime = usePlaybackStore((s) => s.hoverTime);
 
   const duration = data?.duration ?? 0;
   const progress = duration > 0 ? currentTime / duration : 0;
@@ -53,6 +55,21 @@ export function TransportControls() {
     },
     [duration, setCurrentTime],
   );
+
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!scrubberRef.current || duration === 0) return;
+      const rect = scrubberRef.current.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const ratio = Math.max(0, Math.min(1, x / rect.width));
+      usePlaybackStore.getState().setHoverTime(ratio * duration);
+    },
+    [duration]
+  );
+  
+  const handlePointerLeave = useCallback(() => {
+    usePlaybackStore.getState().setHoverTime(null);
+  }, []);
 
   // Step forward/backward
   const step = (delta: number) => {
@@ -78,22 +95,22 @@ export function TransportControls() {
 
   return (
     <div
-      className="flex items-center gap-3 px-4 py-2 bg-slate-950 border-t border-slate-800 text-slate-200 font-mono text-xs z-20"
+      className="flex items-center gap-3 px-4 py-2 bg-avionic-header border-t border-avionic-active text-avionic-current font-mono text-xs z-20"
     >
       {/* Time display */}
       <div className="min-w-[120px] flex flex-col justify-center">
-        <div className="text-amber-400 font-bold text-sm tracking-wider">
-          {elapsedStr} <span className="text-slate-600 font-medium text-xs">/ {totalStr}</span>
+        <div className="text-avionic-current font-bold text-sm tracking-wider">
+          {elapsedStr} <span className="text-gray-500 font-medium text-xs">/ {totalStr}</span>
         </div>
         {utcStr && (
-          <div className="text-slate-500 text-[9px] tracking-widest mt-0.5">
+          <div className="text-gray-400 text-[9px] tracking-widest mt-0.5">
             UTC {utcStr}
           </div>
         )}
       </div>
 
       {/* Transport buttons */}
-      <div className="flex items-center gap-1.5 bg-slate-900/50 p-1 rounded-lg border border-slate-800">
+      <div className="flex items-center gap-1.5 bg-avionic-panel p-1 rounded border border-avionic-active">
         <button onClick={() => jumpEvent(-1)} disabled={events.length === 0} title="Previous event" className="transport-btn">
           <SkipBack size={14} />
         </button>
@@ -104,10 +121,10 @@ export function TransportControls() {
           onClick={togglePlay}
           disabled={!data}
           title={isPlaying ? "Pause" : "Play"}
-          className={`flex items-center justify-center w-10 h-8 rounded-md transition-all border ${
+          className={`flex items-center justify-center w-10 h-7 rounded transition-all border ${
             isPlaying 
-              ? "bg-amber-400/20 text-amber-400 border-amber-400/50 shadow-inner" 
-              : "bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700"
+              ? "bg-avionic-normal/20 text-avionic-normal border-avionic-normal/50 shadow-inner" 
+              : "bg-avionic-bg text-gray-400 border-avionic-active hover:bg-avionic-active"
           }`}
         >
           {isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" className="ml-0.5" />}
@@ -124,7 +141,9 @@ export function TransportControls() {
       <div
         ref={scrubberRef}
         onClick={handleScrub}
-        className="flex-1 relative h-8 bg-slate-900 border border-slate-800 rounded-md cursor-pointer overflow-hidden shadow-inner group"
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        className="flex-1 relative h-7 bg-avionic-bg border border-avionic-active rounded cursor-pointer overflow-hidden shadow-inner group"
       >
         {/* Phase bands */}
         {data?.phases.map((p, i) => (
@@ -142,7 +161,7 @@ export function TransportControls() {
         {/* Progress fill */}
         <div
           style={{ width: `${progress * 100}%` }}
-          className="absolute left-0 top-0 bottom-0 bg-gradient-to-r from-amber-500/10 to-amber-500/30 border-r border-amber-400/50"
+          className="absolute left-0 top-0 bottom-0 bg-avionic-current/20 border-r border-avionic-current"
         />
 
         {/* Event markers */}
@@ -162,12 +181,20 @@ export function TransportControls() {
           />
         ))}
 
+        {/* Hover Marker */}
+        {hoverTime !== null && (
+          <div
+            style={{ left: `${(hoverTime / duration) * 100}%` }}
+            className="absolute top-0 bottom-0 w-[1px] bg-white/40 border-l border-white/20 z-10 pointer-events-none"
+          />
+        )}
+
         {/* Playhead */}
         <div
           style={{ left: `${progress * 100}%` }}
-          className="absolute top-0 bottom-0 w-[1px] bg-amber-400 shadow-[0_0_8px_#fbbf24] z-20 pointer-events-none"
+          className="absolute top-0 bottom-0 w-[1px] bg-avionic-current shadow-[0_0_8px_#ffffff] z-20 pointer-events-none"
         >
-          <div className="absolute -top-1 -left-1.5 w-3 h-3 bg-amber-400 rounded-full shadow-[0_0_8px_#fbbf24] group-hover:scale-110 transition-transform" />
+          <div className="absolute -top-1 -left-1 w-2.5 h-2.5 bg-avionic-current rounded-full shadow-[0_0_8px_#ffffff] group-hover:scale-110 transition-transform" />
         </div>
 
         {/* Active phase label */}
@@ -182,15 +209,15 @@ export function TransportControls() {
       </div>
 
       {/* Speed selector */}
-      <div className="flex items-center bg-slate-900/50 p-1 rounded-lg border border-slate-800">
+      <div className="flex items-center bg-avionic-panel p-1 rounded border border-avionic-active">
         {SPEEDS.map((s) => (
           <button
             key={s}
             onClick={() => setPlaybackSpeed(s)}
-            className={`px-2 py-1 rounded text-[10px] font-bold transition-all ${
+            className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all ${
               playbackSpeed === s 
-                ? "bg-slate-700 text-amber-400 shadow-inner" 
-                : "text-slate-500 hover:text-slate-300 hover:bg-slate-800"
+                ? "bg-avionic-active text-avionic-current shadow-inner" 
+                : "text-gray-500 hover:text-gray-300 hover:bg-avionic-active/50"
             }`}
           >
             {s}x
@@ -202,13 +229,13 @@ export function TransportControls() {
       <button
         onClick={() => setLoop(!loop)}
         title="Loop playback"
-        className={`flex items-center justify-center w-8 h-8 rounded-md transition-all border ${
+        className={`flex items-center justify-center w-7 h-7 rounded transition-all border ${
           loop
-            ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30 shadow-inner"
-            : "bg-slate-900/50 text-slate-500 border-slate-800 hover:bg-slate-800 hover:text-slate-300"
+            ? "bg-avionic-normal/20 text-avionic-normal border-avionic-normal/30 shadow-inner"
+            : "bg-avionic-panel text-gray-500 border-avionic-active hover:bg-avionic-active hover:text-gray-300"
         }`}
       >
-        <Repeat size={14} />
+        <Repeat size={12} />
       </button>
 
       {/* Internal CSS for simple transport buttons */}
@@ -217,8 +244,8 @@ export function TransportControls() {
           display: flex;
           align-items: center;
           justify-content: center;
-          width: 28px;
-          height: 28px;
+          width: 24px;
+          height: 24px;
           border-radius: 4px;
           color: #9ca3af;
           background: transparent;
@@ -226,7 +253,7 @@ export function TransportControls() {
         }
         .transport-btn:hover:not(:disabled) {
           color: #f3f4f6;
-          background: #1e293b;
+          background: #1F2937;
         }
         .transport-btn:disabled {
           opacity: 0.3;

@@ -73,20 +73,20 @@ export function TranscriptPanel() {
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column", fontFamily: "monospace", fontSize: 11 }}>
       {/* Search & Filter Header */}
-      <div style={{ padding: 6, background: "#090d16", borderBottom: "1px solid #1f2937", display: "flex", flexDirection: "column", gap: 6 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#020617", border: "1px solid #1f2937", borderRadius: 4, padding: "2px 6px" }}>
+      <div style={{ padding: 6, background: "#161B22", borderBottom: "1px solid #1F2937", display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#0D1117", border: "1px solid #1F2937", borderRadius: 4, padding: "2px 6px" }}>
           <Search size={12} style={{ color: "#64748b" }} />
           <input
             type="text"
             placeholder="Search transcript..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            style={{ width: "100%", background: "transparent", border: "none", outline: "none", color: "#e2e8f0", fontSize: 11, fontFamily: "monospace" }}
+            style={{ width: "100%", background: "transparent", border: "none", outline: "none", color: "#ffffff", fontSize: 11, fontFamily: "monospace" }}
           />
           <button
             onClick={() => setAudioEnabled(!audioEnabled)}
             title={audioEnabled ? "Disable ATC Speech Synthesis" : "Enable ATC Speech Synthesis"}
-            style={{ background: "transparent", border: "none", cursor: "pointer", color: audioEnabled ? "#fbbf24" : "#64748b" }}
+            style={{ background: "transparent", border: "none", cursor: "pointer", color: audioEnabled ? "#06b6d4" : "#64748b" }}
           >
             {audioEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
           </button>
@@ -103,9 +103,9 @@ export function TranscriptPanel() {
                 fontWeight: "bold",
                 padding: "2px 6px",
                 borderRadius: 3,
-                background: selectedSpeaker === spk ? "#fbbf24" : "#1e293b",
-                color: selectedSpeaker === spk ? "#000" : "#9ca3af",
-                border: "none",
+                background: selectedSpeaker === spk ? "#1F2937" : "transparent",
+                color: selectedSpeaker === spk ? "#ffffff" : "#9ca3af",
+                border: selectedSpeaker === spk ? "1px solid #06b6d4" : "1px solid transparent",
                 cursor: "pointer",
               }}
             >
@@ -130,9 +130,9 @@ export function TranscriptPanel() {
                 margin: "2px 0",
                 borderRadius: 3,
                 cursor: "pointer",
-                background: isActive ? "rgba(251, 191, 36, 0.15)" : "transparent",
-                borderLeft: isActive ? "3px solid #fbbf24" : "3px solid transparent",
-                color: isActive ? "#fbbf24" : "#d1d5db",
+                background: isActive ? "rgba(6, 182, 212, 0.15)" : "transparent",
+                borderLeft: isActive ? "3px solid #06b6d4" : "3px solid transparent",
+                color: isActive ? "#ffffff" : "#d1d5db",
                 transition: "background 0.15s",
               }}
             >
@@ -152,7 +152,7 @@ export function TranscriptPanel() {
                   </span>
                 )}
               </div>
-              <div style={{ marginTop: 1, color: isActive ? "#fbbf24" : "#e5e7eb" }}>
+              <div style={{ marginTop: 1, color: isActive ? "#ffffff" : "#9ca3af", fontWeight: isActive ? "bold" : "normal" }}>
                 {e.text}
               </div>
             </div>
@@ -173,12 +173,11 @@ function formatTime(seconds: number): string {
 
 function speakerColor(speaker: string): string {
   const s = speaker.toUpperCase();
-  if (s.startsWith("CAPT")) return "#34d399";
-  if (s.startsWith("FO") || s.startsWith("F/O")) return "#60a5fa";
-  if (s.startsWith("ATC")) return "#fbbf24";
-  if (s.startsWith("GPWS") || s.startsWith("TCAS")) return "#ef4444";
-  if (s.startsWith("PA")) return "#a78bfa";
-  return "#9ca3af";
+  if (s.startsWith("CAPT") || s.startsWith("FO") || s.startsWith("F/O")) return "#ffffff"; // actual readings/normal comms
+  if (s.startsWith("ATC")) return "#ffffff"; // actual readings/normal comms
+  if (s.startsWith("WARN") || s.startsWith("TCAS") || s.startsWith("GPWS")) return "#ef4444"; // red/emergency
+  if (s.startsWith("SYS")) return "#06b6d4"; // automated system readout
+  return "#ffffff";
 }
 
 /** Floating caption overlay shown on top of the 3D view. */
@@ -193,7 +192,8 @@ export function CaptionOverlay() {
         if (e.endTime !== undefined) {
           if (currentTime <= e.endTime) entry = e;
         } else {
-          entry = e;
+          // Add artificial duration if no end time (e.g. 5 seconds)
+          if (currentTime <= e.startTime + 5) entry = e;
         }
       } else break;
     }
@@ -210,24 +210,24 @@ export function CaptionOverlay() {
         left: "50%",
         transform: "translateX(-50%)",
         maxWidth: "80%",
-        background: "rgba(0, 0, 0, 0.75)",
-        border: "1px solid rgba(251, 191, 36, 0.4)",
+        background: "rgba(13, 17, 23, 0.85)", // avionic-panel
+        border: "1px solid #1F2937", // avionic-active
         borderRadius: 4,
         padding: "8px 14px",
-        color: "#fbbf24",
+        color: "#ffffff",
         fontFamily: "monospace",
-        fontSize: 13,
+        fontSize: 14,
         textAlign: "center",
         pointerEvents: "none",
         backdropFilter: "blur(4px)",
       }}
     >
       {active.speaker && (
-        <span style={{ color: speakerColor(active.speaker), fontWeight: "bold", marginRight: 6 }}>
+        <span style={{ color: speakerColor(active.speaker), fontWeight: "bold", marginRight: 8, letterSpacing: 1 }}>
           {active.speaker}:
         </span>
       )}
-      <span style={{ color: "#f5f5f5" }}>{active.text}</span>
+      <span style={{ color: "#ffffff", fontWeight: "bold" }}>{active.text}</span>
     </div>
   );
 }

@@ -23,6 +23,7 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentTime = usePlaybackStore((s) => s.currentTime);
   const setCurrentTime = usePlaybackStore((s) => s.setCurrentTime);
+  const hoverTime = usePlaybackStore((s) => s.hoverTime);
 
   // Project all samples to local XY (x = east, y = north)
   const projected = useMemo(() => {
@@ -65,8 +66,8 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
     if (!ctx) return;
     ctx.scale(dpr, dpr);
 
-    // Dark Background
-    ctx.fillStyle = "#020617";
+    // Background
+    ctx.fillStyle = "#0D1117";
     ctx.fillRect(0, 0, w, h);
 
     // Correct screen projection (North = Top y=0, South = Bottom y=h)
@@ -162,6 +163,31 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
       ctx.stroke();
     }
 
+    // Hover Marker
+    if (hoverTime !== null) {
+      const hoverSample = interpolateSample(samples, hoverTime);
+      if (hoverSample && !isNaN(hoverSample.lat) && !isNaN(hoverSample.lon)) {
+        const [lx, , lz] = frame.toLocal(hoverSample.lat, hoverSample.lon, hoverSample.alt);
+        const [hx, hy] = project(lx, -lz);
+        
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(hx, 0);
+        ctx.lineTo(hx, h);
+        ctx.moveTo(0, hy);
+        ctx.lineTo(w, hy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
     // North Arrow Compass Badge (Top Right)
     ctx.fillStyle = "#fbbf24";
     ctx.font = "bold 11px monospace";
@@ -176,7 +202,7 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
     ctx.lineTo(w - 16, 20);
     ctx.lineTo(w - 13, 24);
     ctx.stroke();
-  }, [projected, phases, bounds, samples, currentTime, frame]);
+  }, [projected, phases, bounds, samples, currentTime, hoverTime, frame]);
 
   useEffect(() => {
     draw();
@@ -221,15 +247,49 @@ export function TopDownMap({ samples, phases, frame }: TopDownMapProps) {
     [projected, bounds, setCurrentTime],
   );
 
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (projected.length === 0) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      let best = projected[0];
+      let bestD = Infinity;
+      for (const p of projected) {
+        const px = ((p.x - bounds.minX) / (bounds.maxX - bounds.minX)) * rect.width;
+        const py = (1 - (p.y - bounds.minY) / (bounds.maxY - bounds.minY)) * rect.height;
+        const d = Math.hypot(px - x, py - y);
+        if (d < bestD) {
+          bestD = d;
+          best = p;
+        }
+      }
+      if (bestD < 20) {
+        usePlaybackStore.getState().setHoverTime(best.t);
+      } else {
+        usePlaybackStore.getState().setHoverTime(null);
+      }
+    },
+    [projected, bounds]
+  );
+  
+  const handlePointerLeave = useCallback(() => {
+    usePlaybackStore.getState().setHoverTime(null);
+  }, []);
+
   return (
     <div
       ref={containerRef}
       onClick={handleClick}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
       style={{
         width: "100%",
         height: "100%",
         position: "relative",
         cursor: "crosshair",
+        touchAction: "none"
       }}
     >
       <canvas ref={canvasRef} />

@@ -5,6 +5,7 @@ import { useFlightDataStore } from "@/store/flightDataStore";
 import { generateDemoFlight, generateDemoTranscript } from "@/lib/demo/demoFlight";
 import { parseCsvBuffer, normalizeRows } from "@/lib/parsing/csvParser";
 import { parseXlsxBuffer } from "@/lib/parsing/xlsxParser";
+import { parseKmlBuffer } from "@/lib/parsing/kmlParser";
 import { parseTranscript } from "@/lib/parsing/transcriptParser";
 import { autoDetectMapping, CANONICAL_FIELDS } from "@/lib/parsing/columnDetection";
 import type { ColumnMapping } from "@/lib/types";
@@ -39,8 +40,11 @@ export function UploadWizard() {
     try {
       const buf = await file.arrayBuffer();
       let res: { columns: string[]; rows: Record<string, unknown>[] };
-      if (file.name.endsWith(".xlsx") || file.name.endsWith(".xls")) {
+      const nameLower = file.name.toLowerCase();
+      if (nameLower.endsWith(".xlsx") || nameLower.endsWith(".xls")) {
         res = parseXlsxBuffer(buf);
+      } else if (nameLower.endsWith(".kml") || nameLower.endsWith(".gpx")) {
+        res = parseKmlBuffer(buf, file.name);
       } else {
         res = parseCsvBuffer(buf);
       }
@@ -207,7 +211,7 @@ export function UploadWizard() {
                 {/* FDR Dropzone */}
                 <div>
                   <label style={{ fontSize: 12, color: "#9ca3af", display: "block", marginBottom: 6 }}>
-                    1. FDR Flight Telemetry File (.csv / .xlsx) *
+                    1. FDR Flight Telemetry File (.csv / .xlsx / .kml / .gpx) *
                   </label>
                   <label
                     style={{
@@ -225,11 +229,11 @@ export function UploadWizard() {
                   >
                     <Upload size={24} style={{ color: "#64748b", marginBottom: 8 }} />
                     <span style={{ fontSize: 12, color: "#e2e8f0" }}>
-                      {fdrFileName ? fdrFileName : "Click or drag FDR CSV/XLSX file here"}
+                      {fdrFileName ? fdrFileName : "Click or drag telemetry file here"}
                     </span>
                     <input
                       type="file"
-                      accept=".csv,.xlsx,.xls"
+                      accept=".csv,.xlsx,.xls,.kml,.gpx"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (file) handleFdrFile(file);

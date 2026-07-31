@@ -49,7 +49,7 @@ export function PFDPanel() {
         flexDirection: "column",
         gap: 8,
         padding: 8,
-        background: "#0a0e14",
+        background: "transparent",
         borderRadius: 6,
       }}
     >
@@ -59,8 +59,8 @@ export function PFDPanel() {
           display: "grid",
           gridTemplateColumns: "1fr 1fr 1fr 1fr 1fr",
           gap: 2,
-          background: "#020617",
-          border: "1px solid #1f2937",
+          background: "#161B22",
+          border: "1px solid #1F2937",
           borderRadius: 4,
           padding: "4px 2px",
           fontFamily: "monospace",
@@ -69,11 +69,11 @@ export function PFDPanel() {
           textAlign: "center",
         }}
       >
-        <div style={{ color: "#34d399" }}>AP1</div>
-        <div style={{ color: "#34d399" }}>FD1</div>
-        <div style={{ color: "#34d399" }}>A/THR</div>
-        <div style={{ color: "#38bdf8" }}>NAV</div>
-        <div style={{ color: "#fbbf24" }}>
+        <div style={{ color: "#22c55e" }}>AP1</div>
+        <div style={{ color: "#22c55e" }}>FD1</div>
+        <div style={{ color: "#22c55e" }}>A/THR</div>
+        <div style={{ color: "#06b6d4" }}>NAV</div>
+        <div style={{ color: sample.alt > 25000 ? "#d946ef" : "#22c55e" }}>
           {sample.alt > 25000 ? "ALT CRZ" : sample.vs > 200 ? "CLB" : sample.vs < -200 ? "DES" : "ALT"}
         </div>
       </div>
@@ -87,7 +87,7 @@ export function PFDPanel() {
           majorTick={20}
           label="IAS"
           unit="KT"
-          color="#00ff88"
+          color="#ffffff"
           alignRight={false}
           redZone={{ min: 360, max: 460 }}
         />
@@ -99,7 +99,7 @@ export function PFDPanel() {
           majorTick={500}
           label="ALT"
           unit="FT"
-          color="#00ff88"
+          color="#ffffff"
           alignRight={true}
           trend={sample.vs}
         />
@@ -109,8 +109,8 @@ export function PFDPanel() {
           style={{
             width: 24,
             height: 260,
-            background: "#020617",
-            border: "1px solid #1f2937",
+            background: "#0D1117",
+            border: "1px solid #1F2937",
             borderRadius: 4,
             position: "relative",
             display: "flex",
@@ -124,7 +124,7 @@ export function PFDPanel() {
           <div style={{ position: "absolute", top: 2, fontSize: 8, color: "#9ca3af" }}>VSI</div>
           <div style={{ position: "absolute", top: 20 }}>+6</div>
           <div style={{ position: "absolute", top: 60 }}>+2</div>
-          <div style={{ position: "absolute", top: 125, color: "#e5e7eb", fontWeight: "bold" }}>0</div>
+          <div style={{ position: "absolute", top: 125, color: "#ffffff", fontWeight: "bold" }}>0</div>
           <div style={{ position: "absolute", bottom: 60 }}>-2</div>
           <div style={{ position: "absolute", bottom: 20 }}>-6</div>
 
@@ -138,7 +138,7 @@ export function PFDPanel() {
               height: 0,
               borderTop: "6px solid transparent",
               borderBottom: "6px solid transparent",
-              borderRight: "12px solid #34d399",
+              borderRight: "12px solid #22c55e",
               transition: "top 0.1s",
             }}
           />
@@ -157,7 +157,7 @@ export function PFDPanel() {
           label="N1 L"
           unit="%"
           redline={100}
-          color="#00ff88"
+          color="#ffffff"
           size={110}
         />
         <ArcGauge
@@ -167,7 +167,7 @@ export function PFDPanel() {
           label="N1 R"
           unit="%"
           redline={100}
-          color="#00ff88"
+          color="#ffffff"
           size={110}
         />
       </div>
@@ -183,8 +183,8 @@ export function PFDPanel() {
       {/* Live telemetry numeric block */}
       <div
         style={{
-          background: "#020617",
-          border: "1px solid #1f2937",
+          background: "#0D1117",
+          border: "1px solid #1F2937",
           borderRadius: 4,
           padding: 6,
           fontFamily: "monospace",
@@ -195,11 +195,11 @@ export function PFDPanel() {
           gap: 4,
         }}
       >
-        <div>VS: <span style={{ color: sample.vs > 0 ? "#00ff88" : sample.vs < 0 ? "#ef4444" : "#e5e7eb" }}>{!isNaN(sample.vs) ? `${Math.round(sample.vs)} fpm` : "—"}</span></div>
-        <div>GS: <span style={{ color: "#e5e7eb" }}>{!isNaN(sample.gs) ? `${Math.round(sample.gs)} kt` : "—"}</span></div>
-        <div>PITCH: <span style={{ color: "#e5e7eb" }}>{!isNaN(sample.pitch) ? `${sample.pitch.toFixed(1)}°` : "—"}</span></div>
-        <div>ROLL: <span style={{ color: "#e5e7eb" }}>{!isNaN(sample.roll) ? `${sample.roll.toFixed(1)}°` : "—"}</span></div>
-        <div>WIND: <span style={{ color: "#e5e7eb" }}>{!isNaN(sample.windSpd) ? `${Math.round(sample.windSpd)}/${Math.round(sample.windDir)}°` : "—"}</span></div>
+        <div>VS: <span style={{ color: sample.vs > 0 ? "#22c55e" : sample.vs < 0 ? "#ef4444" : "#ffffff" }}>{!isNaN(sample.vs) ? `${Math.round(sample.vs)} fpm` : "—"}</span></div>
+        <div>GS: <span style={{ color: "#ffffff" }}>{!isNaN(sample.gs) ? `${Math.round(sample.gs)} kt` : "—"}</span></div>
+        <div>PITCH: <span style={{ color: "#ffffff" }}>{!isNaN(sample.pitch) ? `${sample.pitch.toFixed(1)}°` : "—"}</span></div>
+        <div>ROLL: <span style={{ color: "#ffffff" }}>{!isNaN(sample.roll) ? `${sample.roll.toFixed(1)}°` : "—"}</span></div>
+        <div>WIND: <span style={{ color: "#ffffff" }}>{!isNaN(sample.windSpd) ? `${Math.round(sample.windSpd)}/${Math.round(sample.windDir)}°` : "—"}</span></div>
         <div>T: <span style={{ color: "#fbbf24" }}>{formatTime(currentTime)}</span></div>
       </div>
     </div>

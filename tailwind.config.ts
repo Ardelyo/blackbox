@@ -50,6 +50,18 @@ const config: Config = {
   				'3': 'hsl(var(--chart-3))',
   				'4': 'hsl(var(--chart-4))',
   				'5': 'hsl(var(--chart-5))'
+  			},
+  			avionic: {
+  				bg: '#080A0F',
+  				panel: '#0D1117',
+  				header: '#161B22',
+  				active: '#1F2937',
+  				normal: '#22c55e',
+  				caution: '#fbbf24',
+  				warning: '#ef4444',
+  				selected: '#06b6d4',
+  				current: '#ffffff',
+  				fms: '#d946ef',
   			}
   		},
   		borderRadius: {

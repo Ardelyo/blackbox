@@ -5,6 +5,8 @@ import { useFlightDataStore } from "./flightDataStore";
 import { create } from "zustand";
 import type { CameraMode, CenterTab } from "@/lib/types";
 
+export type LayoutPreset = "INVESTIGATION" | "CINEMATIC" | "PRESENTATION";
+
 interface PlaybackState {
   /** Current simulation time in seconds (relative to flight start). */
   currentTime: number;
@@ -16,11 +18,17 @@ interface PlaybackState {
   _lastWallMs: number;
   cameraMode: CameraMode;
   centerTab: CenterTab;
+  layoutPreset: LayoutPreset;
   showTranscriptPanel: boolean;
   showCockpit: boolean;
   showCharts: boolean;
+  leftPanelSize: number;
+  rightPanelSize: number;
+  bottomPanelSize: number;
   selectedEventId: string | null;
   hoverTime: number | null;
+  /** Range to zoom the charts to: [startSeconds, endSeconds], null means full flight */
+  zoomRange: [number, number] | null;
   /** Whether to use real-world terrain tiles instead of synthetic ground plane. */
   useRealTerrain: boolean;
   /** Whether to show engine exhaust glow / particle trail. */
@@ -36,11 +44,14 @@ interface PlaybackState {
   setLoop: (b: boolean) => void;
   setCameraMode: (m: CameraMode) => void;
   setCenterTab: (t: CenterTab) => void;
+  applyLayoutPreset: (preset: LayoutPreset) => void;
+  setPanelSizes: (left: number, right: number, bottom: number) => void;
   toggleTranscriptPanel: () => void;
   toggleCockpit: () => void;
   toggleCharts: () => void;
   setSelectedEventId: (id: string | null) => void;
   setHoverTime: (t: number | null) => void;
+  setZoomRange: (range: [number, number] | null) => void;
   setUseRealTerrain: (b: boolean) => void;
   setShowEngineTrail: (b: boolean) => void;
   setTimeOfDay: (t: number) => void;
@@ -55,11 +66,16 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   _lastWallMs: 0,
   cameraMode: "chase",
   centerTab: "3d",
+  layoutPreset: "INVESTIGATION",
   showTranscriptPanel: true,
   showCockpit: true,
   showCharts: true,
+  leftPanelSize: 20,
+  rightPanelSize: 20,
+  bottomPanelSize: 30,
   selectedEventId: null,
   hoverTime: null,
+  zoomRange: null,
   useRealTerrain: false,
   showEngineTrail: true,
   timeOfDay: 12, // noon by default
@@ -100,12 +116,23 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
   setLoop: (b) => set({ loop: b }),
   setCameraMode: (m) => set({ cameraMode: m }),
   setCenterTab: (t) => set({ centerTab: t }),
+  applyLayoutPreset: (preset) => {
+    if (preset === "INVESTIGATION") {
+      set({ layoutPreset: preset, showCockpit: true, showTranscriptPanel: true, showCharts: true, leftPanelSize: 20, rightPanelSize: 20, bottomPanelSize: 30 });
+    } else if (preset === "CINEMATIC") {
+      set({ layoutPreset: preset, showCockpit: false, showTranscriptPanel: false, showCharts: false, leftPanelSize: 0, rightPanelSize: 0, bottomPanelSize: 0 });
+    } else if (preset === "PRESENTATION") {
+      set({ layoutPreset: preset, showCockpit: false, showTranscriptPanel: true, showCharts: false, leftPanelSize: 0, rightPanelSize: 25, bottomPanelSize: 0 });
+    }
+  },
+  setPanelSizes: (left, right, bottom) => set({ leftPanelSize: left, rightPanelSize: right, bottomPanelSize: bottom }),
   toggleTranscriptPanel: () =>
-    set((s) => ({ showTranscriptPanel: !s.showTranscriptPanel })),
-  toggleCockpit: () => set((s) => ({ showCockpit: !s.showCockpit })),
-  toggleCharts: () => set((s) => ({ showCharts: !s.showCharts })),
+    set((s) => ({ showTranscriptPanel: !s.showTranscriptPanel, layoutPreset: "INVESTIGATION" })),
+  toggleCockpit: () => set((s) => ({ showCockpit: !s.showCockpit, layoutPreset: "INVESTIGATION" })),
+  toggleCharts: () => set((s) => ({ showCharts: !s.showCharts, layoutPreset: "INVESTIGATION" })),
   setSelectedEventId: (id) => set({ selectedEventId: id }),
   setHoverTime: (t) => set({ hoverTime: t }),
+  setZoomRange: (range) => set({ zoomRange: range }),
   setUseRealTerrain: (b) => set({ useRealTerrain: b }),
   setShowEngineTrail: (b) => set({ showEngineTrail: b }),
   setTimeOfDay: (t) => set({ timeOfDay: t }),
@@ -114,7 +141,8 @@ export const usePlaybackStore = create<PlaybackState>((set, get) => ({
       currentTime: 0,
       isPlaying: false,
       selectedEventId: null,
-  hoverTime: null,
+      hoverTime: null,
+      zoomRange: null,
       _lastWallMs: 0,
     }),
 }));

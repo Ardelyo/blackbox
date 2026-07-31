@@ -96,8 +96,8 @@ export function ArcGauge({
         width: size,
         height: size * 0.85,
         position: "relative",
-        background: "#0a0e14",
-        border: "1px solid #1f2937",
+        background: "#0D1117",
+        border: "1px solid #1F2937",
         borderRadius: 4,
         fontFamily: "monospace",
       }}

@@ -67,9 +67,9 @@ export function AttitudeIndicator({ pitch, roll, size = 220 }: AttitudeIndicator
         position: "relative",
         borderRadius: "50%",
         overflow: "hidden",
-        background: "#0a0e14",
+        background: "#0D1117",
         boxShadow: "inset 0 0 12px rgba(0,0,0,0.7)",
-        border: "2px solid #1f2937",
+        border: "2px solid #1F2937",
       }}
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
@@ -178,8 +178,8 @@ export function AttitudeIndicator({ pitch, roll, size = 220 }: AttitudeIndicator
 
         {/* Flight Director (FD) Magenta Bars */}
         <g opacity={0.85}>
-          <line x1={cx - 35} y1={cy - 2} x2={cx + 35} y2={cy - 2} stroke="#ec4899" strokeWidth={2.5} />
-          <line x1={cx} y1={cy - 35} x2={cx} y2={cy + 35} stroke="#ec4899" strokeWidth={2.5} />
+          <line x1={cx - 35} y1={cy - 2} x2={cx + 35} y2={cy - 2} stroke="#d946ef" strokeWidth={2.5} />
+          <line x1={cx} y1={cy - 35} x2={cx} y2={cy + 35} stroke="#d946ef" strokeWidth={2.5} />
         </g>
 
         {/* Bezel circle */}
@@ -188,7 +188,7 @@ export function AttitudeIndicator({ pitch, roll, size = 220 }: AttitudeIndicator
           cy={cy}
           r={size / 2 - 2}
           fill="none"
-          stroke="#1f2937"
+          stroke="#1F2937"
           strokeWidth={4}
         />
       </svg>
